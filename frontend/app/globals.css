@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens from AI SHARE screenshots — exact font and colors */
+:root {
+  --background: #ffffff;
+  --foreground: #1f2937;
+  --heading: #1f2937;
+  --body: #4b5563;
+  --muted: #6b7280;
+  --primary: #5e5ce6;
+  --primary-hover: #4f4dd4;
+  --primary-light: #e9e8fd;
+  --border: #e5e7eb;
+  --border-light: #f3f4f6;
+  --input-bg: #f3f4f6;
+  --icon-circle-bg: #e5e5ea;
+  /* Colored card accents (Why Use AI SHARE 4-card section) */
+  --accent-indigo: #6366f1;
+  --accent-emerald: #10b981;
+  --accent-amber: #f59e0b;
+  --accent-violet: #8b5cf6;
+}
+
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-inter, ui-sans-serif), system-ui, sans-serif;
+}
+
+a {
+  text-decoration: none;
+}
+
+nav a.rounded-full:hover {
+  text-decoration: none;
+}

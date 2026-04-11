@@ -1,0 +1,6 @@
+import { NextRequest } from "next/server";
+import { proxyHealthGet } from "@/lib/health-proxy";
+
+export async function GET(request: NextRequest) {
+  return proxyHealthGet("/health");
+}
