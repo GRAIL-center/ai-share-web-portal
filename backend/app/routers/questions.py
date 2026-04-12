@@ -65,6 +65,10 @@ async def list_questions(
     year_max: int | None = Query(None, alias="year_max"),
     category: str | None = Query(None),
     source: str | None = Query(None, description="Source organization (paper-level)"),
+    response_scale: str | None = Query(
+        None,
+        description="Filter by response scale; multiple values joined with | (substring match).",
+    ),
     search: str | None = Query(
         None,
         description="Home topic filter: ethics, privacy, bias, governance, or safety (case-insensitive).",
@@ -90,6 +94,7 @@ async def list_questions(
         category,
         source,
         search,
+        response_scale=response_scale,
     )
     total = len(filtered)
     effective_page_size = (

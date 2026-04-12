@@ -9,7 +9,12 @@ import {
   isApiTimeoutError,
   type QuestionSummary,
 } from "@/lib/api";
-import { categoryToTags, homeTopicToSearchParam, type HomeTopic } from "@/lib/topicMapping";
+import {
+  categoryAsString,
+  categoryToTags,
+  homeTopicToSearchParam,
+  type HomeTopic,
+} from "@/lib/topicMapping";
 import LoadingSpinner from "./LoadingSpinner";
 
 function ChevronRight({ className }: { className?: string }) {
@@ -34,10 +39,14 @@ function ChevronRight({ className }: { className?: string }) {
 type CardData = {
   id: string;
   tags: string[];
+  rawCategory: string;
   question: string;
   source: string;
   year: string;
 };
+
+/** Session-scoped cache: survives remounts when navigating away and back (same JS module). */
+const topicCache = new Map<string, CardData[]>();
 
 const HOMEPAGE_TOPICS: HomeTopic[] = [
   "Ethics",
@@ -50,6 +59,10 @@ const HOMEPAGE_TOPICS: HomeTopic[] = [
 const PREVIEW_LIMIT = 3;
 const FETCH_RETRY_ATTEMPTS = 3;
 const FETCH_RETRY_DELAY_MS = 2_000;
+const FETCH_TIMEOUT_MS = 30_000;
+const PREFETCH_OTHER_TOPICS_MS = 600;
+
+const DEFAULT_HOMEPAGE_TOPIC: HomeTopic = "Ethics";
 
 function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -70,17 +83,23 @@ function mapQuestionToCard(question: QuestionSummary): CardData | null {
   const id = String(question.id ?? "").trim();
   if (!id) return null;
 
-  const tags = categoryToTags(
-    (question as QuestionSummary & { category?: unknown }).category
-  );
+  const cat = (question as QuestionSummary & { category?: unknown }).category;
+  const tags = categoryToTags(cat);
+  const rawCategory = categoryAsString(cat).trim();
 
   return {
     id,
     tags,
+    rawCategory,
     question: question.question_text_snippet || "",
     source: question.paper_title || "Source not linked",
     year: question.year != null ? String(question.year) : "—",
   };
+}
+
+function truncateCategoryLabel(raw: string, maxLen: number): string {
+  if (!raw) return "";
+  return raw.length > maxLen ? `${raw.slice(0, maxLen)}…` : raw;
 }
 
 function cardsFromRows(rows: QuestionSummary[]): CardData[] {
@@ -91,16 +110,66 @@ function cardsFromRows(rows: QuestionSummary[]): CardData[] {
 }
 
 export default function ExploreQuestionsByTopic() {
-  const [activeTopic, setActiveTopic] = useState<HomeTopic>("Ethics");
-  const [cards, setCards] = useState<CardData[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [activeTopic, setActiveTopic] = useState<HomeTopic>(DEFAULT_HOMEPAGE_TOPIC);
+  const [cards, setCards] = useState<CardData[]>(() => {
+    const c = topicCache.get(DEFAULT_HOMEPAGE_TOPIC);
+    return c ? [...c] : [];
+  });
+  const [loading, setLoading] = useState(() => !topicCache.has(DEFAULT_HOMEPAGE_TOPIC));
   const [loadError, setLoadError] = useState<string | null>(null);
   const fetchGenerationRef = useRef(0);
 
   useEffect(() => {
     const ac = new AbortController();
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        for (const topic of HOMEPAGE_TOPICS) {
+          if (ac.signal.aborted) return;
+          if (topicCache.has(topic)) continue;
+          if (topic === activeTopic) continue;
+          for (let attempt = 1; attempt <= FETCH_RETRY_ATTEMPTS; attempt += 1) {
+            try {
+              const res = await fetchQuestions(
+                {
+                  search: homeTopicToSearchParam(topic),
+                  limit: PREVIEW_LIMIT,
+                  page: 1,
+                },
+                { signal: ac.signal, timeoutMs: FETCH_TIMEOUT_MS }
+              );
+              if (ac.signal.aborted) return;
+              const rows = Array.isArray(res?.questions) ? res.questions : [];
+              topicCache.set(topic, cardsFromRows(rows));
+              break;
+            } catch (e: unknown) {
+              if (e instanceof DOMException && e.name === "AbortError") return;
+              if (attempt < FETCH_RETRY_ATTEMPTS) {
+                await waitForRetry(FETCH_RETRY_DELAY_MS, ac.signal);
+                if (ac.signal.aborted) return;
+              }
+            }
+          }
+        }
+      })();
+    }, PREFETCH_OTHER_TOPICS_MS);
+    return () => {
+      window.clearTimeout(timer);
+      ac.abort();
+    };
+  }, [activeTopic]);
+
+  useEffect(() => {
+    const ac = new AbortController();
     const topic = activeTopic;
     const gen = ++fetchGenerationRef.current;
+
+    if (topicCache.has(topic)) {
+      const cached = topicCache.get(topic)!;
+      setCards([...cached]);
+      setLoadError(null);
+      setLoading(false);
+      return () => ac.abort();
+    }
 
     setLoading(true);
     setLoadError(null);
@@ -116,11 +185,13 @@ export default function ExploreQuestionsByTopic() {
                 limit: PREVIEW_LIMIT,
                 page: 1,
               },
-              { signal: ac.signal }
+              { signal: ac.signal, timeoutMs: FETCH_TIMEOUT_MS }
             );
             if (gen !== fetchGenerationRef.current) return;
             const rows = Array.isArray(res?.questions) ? res.questions : [];
-            setCards(cardsFromRows(rows));
+            const nextCards = cardsFromRows(rows);
+            topicCache.set(topic, nextCards);
+            setCards([...nextCards]);
             return;
           } catch (e: unknown) {
             if (e instanceof DOMException && e.name === "AbortError") return;
@@ -210,16 +281,22 @@ export default function ExploreQuestionsByTopic() {
                   href={`/questions/${encodeURIComponent(card.id)}`}
                   className="group flex h-full flex-col rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                 >
-                  {card.tags.length > 0 && (
+                  {(card.tags.length > 0 || card.rawCategory) && (
                     <div className="mb-3 flex flex-wrap gap-2">
-                      {card.tags.map((tag, ti) => (
-                        <span
-                          key={`${tag}-${ti}`}
-                          className="rounded-full bg-[#f3f4f6] px-2.5 py-1 text-xs text-[#4b5563]"
-                        >
-                          {tag}
-                        </span>
-                      ))}
+                      {card.tags.length > 0
+                        ? card.tags.map((tag, ti) => (
+                            <span
+                              key={`${tag}-${ti}`}
+                              className="rounded-full bg-[#e0e7ff] px-2.5 py-1 text-xs font-medium text-[#4f46e5]"
+                            >
+                              {tag}
+                            </span>
+                          ))
+                        : (
+                            <span className="rounded-full bg-[#f3f4f6] px-2.5 py-1 text-xs text-[#6b7280]">
+                              {truncateCategoryLabel(card.rawCategory, 30)}
+                            </span>
+                          )}
                     </div>
                   )}
                   <p className="mb-4 line-clamp-4 flex-1 text-[15px] leading-snug font-semibold text-[#111827]">

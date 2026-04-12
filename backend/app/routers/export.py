@@ -23,6 +23,7 @@ async def export_questions_csv(
         None,
         description="Home topic filter: ethics, privacy, bias, governance, safety.",
     ),
+    response_scale: str | None = Query(None),
 ):
     """Download filtered questions as CSV. Query params match GET /api/questions."""
     papers_raw = cache_get("papers:all")
@@ -60,6 +61,7 @@ async def export_questions_csv(
         category,
         source,
         search,
+        response_scale=response_scale,
     )
     # Use stable column set for CSV
     rows = [
@@ -87,6 +89,7 @@ async def export_questions_json(
     category: str | None = Query(None),
     source: str | None = Query(None),
     search: str | None = Query(None),
+    response_scale: str | None = Query(None),
 ):
     """Download filtered questions as JSON. Query params match GET /api/questions."""
     papers_raw = cache_get("papers:all")
@@ -124,5 +127,6 @@ async def export_questions_json(
         category,
         source,
         search,
+        response_scale=response_scale,
     )
     return JSONResponse(content={"questions": filtered, "total": len(filtered)})

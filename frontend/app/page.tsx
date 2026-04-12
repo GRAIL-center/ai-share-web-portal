@@ -320,7 +320,7 @@ export default function HomePage() {
             </div>
           )}
 
-          <form action="/search" method="get" className="mt-8">
+          <form action="/database" method="get" className="mt-8">
             <div className="relative mt-2">
               <SearchIcon className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6b7280]" />
               <input
@@ -582,7 +582,7 @@ export default function HomePage() {
                 icon: DownloadIcon,
                 title: "Data Export & Survey Reports",
                 desc: "Download and analyze complete datasets.",
-                href: "/search",
+                href: "/database",
                 hoverBg: "hover:bg-[#FFF7ED]",
                 hoverBorder: "hover:border-[#F59E0B]",
                 iconBg: "bg-[#F59E0B] group-hover:bg-[#d97706]",

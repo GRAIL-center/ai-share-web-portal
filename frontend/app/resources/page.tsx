@@ -210,7 +210,7 @@ export default function ResourcesPage() {
                   minutes="5 min"
                   title="Getting Started with AI SHARE"
                   description="Learn the basics of searching and filtering the database."
-                  href="/search"
+                  href="/database"
                 />
                 <GuideCard
                   badge="Guide"
@@ -361,7 +361,7 @@ export default function ResourcesPage() {
             <div className="text-center">
               <h2 className="text-2xl font-bold text-[#1f2937]">Data export</h2>
               <p className="mx-auto mt-2 max-w-2xl text-[#4b5563]">
-                Download filtered question data from Search &amp; Browse (CSV and JSON). Exports use the same filters as the API{" "}
+                Download filtered question data from the Database page (CSV and JSON). Exports use the same filters as the API{" "}
                 <code className="rounded bg-[#e5e7eb] px-1.5 py-0.5 font-mono text-sm">/api/export</code> routes.
               </p>
             </div>
@@ -372,11 +372,11 @@ export default function ResourcesPage() {
                 <h3 className="mt-4 font-semibold text-[#1f2937]">CSV</h3>
                 <p className="mt-2 flex-1 text-sm text-[#4b5563]">Comma-separated values for Excel and data analysis.</p>
                 <Link
-                  href="/search"
+                  href="/database"
                   className="mt-6 inline-flex items-center justify-center gap-2 rounded-full border border-[#e5e7eb] bg-white px-4 py-2.5 text-sm font-medium text-[#374151] transition-colors hover:bg-[#f9fafb]"
                 >
                   <DownloadIcon className="h-4 w-4" />
-                  Export from Search
+                  Open Database
                 </Link>
               </div>
               <div className="flex flex-col rounded-2xl border border-[#e5e7eb] bg-white p-6 shadow-sm transition-all duration-200 hover:border-[#5e5ce6] hover:shadow-md hover:bg-[#f5f5ff] cursor-pointer">
@@ -384,11 +384,11 @@ export default function ResourcesPage() {
                 <h3 className="mt-4 font-semibold text-[#1f2937]">JSON</h3>
                 <p className="mt-2 flex-1 text-sm text-[#4b5563]">Structured data for programming and APIs.</p>
                 <Link
-                  href="/search"
+                  href="/database"
                   className="mt-6 inline-flex items-center justify-center gap-2 rounded-full border border-[#e5e7eb] bg-white px-4 py-2.5 text-sm font-medium text-[#374151] transition-colors hover:bg-[#f9fafb]"
                 >
                   <DownloadIcon className="h-4 w-4" />
-                  Export from Search
+                  Open Database
                 </Link>
               </div>
               <div className="flex flex-col rounded-2xl border border-[#e5e7eb] bg-white p-6 shadow-sm transition-all duration-200 hover:border-[#5e5ce6] hover:shadow-md hover:bg-[#f5f5ff] cursor-pointer">
@@ -404,7 +404,7 @@ export default function ResourcesPage() {
               <h3 className="text-lg font-semibold text-[#1f2937]">Export options</h3>
               <ol className="mt-4 space-y-4">
                 {[
-                  { n: 1, t: "Search & filter", d: "Open Search & Browse and set the filters for the questions you need." },
+                  { n: 1, t: "Search & filter", d: "Open Database and set the filters for the questions you need." },
                   { n: 2, t: "Choose format", d: "Download CSV or JSON using the export actions on the questions tab." },
                   { n: 3, t: "Download", d: "Your file is generated from the backend with the same parameters shown in the UI." },
                 ].map((step) => (

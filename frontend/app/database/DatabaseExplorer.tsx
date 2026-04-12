@@ -13,9 +13,12 @@ import {
 import {
   API_ERROR_MESSAGE,
   API_TIMEOUT_MESSAGE,
+  exportQuestionsCsv,
+  exportQuestionsJsonUrl,
+  fetchPapers,
   fetchQuestions,
   isApiTimeoutError,
-  type QuestionListResponse,
+  type PaperSummary,
   type QuestionSummary,
 } from "@/lib/api";
 import {
@@ -23,16 +26,59 @@ import {
   categoryToTags,
   homeTopicToSearchParam,
   isHomeTopic,
+  type HomeTopic,
 } from "@/lib/topicMapping";
 
 const PAGE_SIZE = 20;
-const API_PAGE_SIZE = 100;
 const FETCH_TIMEOUT_MS = 30_000;
 const FETCH_RETRY_ATTEMPTS = 3;
 const FETCH_RETRY_DELAY_MS = 2_000;
-const PARALLEL_PAGES = 5;
-const TOP_PAPERS = 10;
-const YEAR_CHECKBOX_THRESHOLD = 30;
+
+const SIDEBAR_TOPICS: HomeTopic[] = ["Ethics", "Privacy", "Bias", "Governance", "Safety"];
+
+const TECHNOLOGY_OPTIONS = [
+  "General AI",
+  "Machine Learning",
+  "ChatGPT",
+  "Generative AI",
+  "GPT",
+  "Large Language Models",
+  "Facial Recognition",
+  "AI Surveillance",
+] as const;
+
+const GEOGRAPHY_OPTIONS = [
+  "United States",
+  "United Kingdom",
+  "Germany",
+  "European Union",
+  "China",
+  "India",
+  "Global",
+  "Asia",
+] as const;
+
+const RESPONSE_TYPE_OPTIONS = [
+  "5-point Likert Scale",
+  "7-point Likert Scale",
+  "4-point Scale",
+  "Binary (Yes/No)",
+  "Multiple Choice",
+  "Open-ended",
+] as const;
+
+const FILTER_CHECKBOX_INITIAL = 6;
+
+type MainTab = "questions" | "papers";
+type SortMode = "relevance" | "newest" | "oldest";
+
+type PaperGroup = {
+  key: string;
+  paperId: string | null;
+  title: string;
+  year: number | null;
+  questionCount?: number;
+};
 
 function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -49,147 +95,114 @@ function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-async function fetchQuestionsPage(
-  page: number,
-  signal: AbortSignal,
-  timeoutMs: number
-): Promise<QuestionListResponse> {
-  return fetchQuestions(
-    { page, page_size: API_PAGE_SIZE },
-    { signal, timeoutMs }
-  );
+function buildExportParams(opts: {
+  debouncedSearch: string;
+  topic: HomeTopic | null;
+  technologyPipe: string;
+  geographyPipe: string;
+  responseScalePipe: string;
+  yearMin: number | undefined;
+  yearMax: number | undefined;
+}): Record<string, string | number | undefined> {
+  const { debouncedSearch, topic, technologyPipe, geographyPipe, responseScalePipe, yearMin, yearMax } =
+    opts;
+  return {
+    q: debouncedSearch.trim() || undefined,
+    search: topic ? homeTopicToSearchParam(topic) : undefined,
+    category: technologyPipe || undefined,
+    country: geographyPipe || undefined,
+    response_scale: responseScalePipe || undefined,
+    year_min: yearMin,
+    year_max: yearMax,
+  };
 }
 
-async function loadAllQuestions(signal: AbortSignal): Promise<QuestionSummary[]> {
-  const first = await fetchQuestionsPage(1, signal, FETCH_TIMEOUT_MS);
-  const firstRows = Array.isArray(first.questions) ? first.questions : [];
-  const total = typeof first.total === "number" ? first.total : firstRows.length;
-  const all: QuestionSummary[] = [...firstRows];
-  const totalPages = Math.max(1, Math.ceil(total / API_PAGE_SIZE));
-
-  for (let start = 2; start <= totalPages; start += PARALLEL_PAGES) {
-    const pageNums: number[] = [];
-    for (let p = start; p < start + PARALLEL_PAGES && p <= totalPages; p += 1) {
-      pageNums.push(p);
-    }
-    const chunk = await Promise.all(
-      pageNums.map((p) => fetchQuestionsPage(p, signal, FETCH_TIMEOUT_MS))
-    );
-    for (const res of chunk) {
-      const rows = Array.isArray(res.questions) ? res.questions : [];
-      all.push(...rows);
-    }
-  }
-
-  return all;
+function joinPipeSelection(values: Set<string>): string {
+  return Array.from(values)
+    .sort()
+    .join("|");
 }
 
-function deriveSortedTopicTags(questions: QuestionSummary[]): string[] {
-  const set = new Set<string>();
-  for (const q of questions) {
-    const cat = (q as QuestionSummary & { category?: unknown }).category;
-    for (const tag of categoryToTags(cat)) {
-      set.add(tag);
-    }
-  }
-  return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
+function truncateRawCategory(raw: string, maxLen: number): string {
+  const t = raw.trim();
+  if (!t) return "";
+  return t.length > maxLen ? `${t.slice(0, maxLen)}…` : t;
 }
 
-function deriveSortedCountries(questions: QuestionSummary[]): string[] {
-  const set = new Set<string>();
-  for (const q of questions) {
-    const c = q.country;
-    if (c != null && String(c).trim() !== "") {
-      set.add(String(c).trim());
-    }
-  }
-  return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-}
+function CategoryTagBadges({
+  category,
+  wrapClassName,
+}: {
+  category: unknown;
+  wrapClassName: string;
+}) {
+  const tags = categoryToTags(category);
+  const raw = categoryAsString(category).trim();
+  const fallback = truncateRawCategory(raw, 30);
+  const pillIndigo =
+    "rounded-full bg-[#e0e7ff] px-2.5 py-1 text-xs font-medium text-[#4f46e5]";
+  const pillGrey = "rounded-full bg-[#f3f4f6] px-2.5 py-1 text-xs text-[#6b7280]";
 
-function deriveSortedYears(questions: QuestionSummary[]): number[] {
-  const set = new Set<number>();
-  for (const q of questions) {
-    if (q.year != null && Number.isFinite(Number(q.year))) {
-      set.add(Number(q.year));
-    }
-  }
-  return Array.from(set).sort((a, b) => a - b);
-}
-
-function topPaperTitles(questions: QuestionSummary[], n: number): string[] {
-  const counts = new Map<string, number>();
-  for (const q of questions) {
-    const t = (q.paper_title || "").trim();
-    if (!t) continue;
-    counts.set(t, (counts.get(t) || 0) + 1);
-  }
-  return Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { sensitivity: "base" }))
-    .slice(0, n)
-    .map(([title]) => title);
-}
-
-function matchUrlTopicParam(param: string, topicTags: string[]): string | null {
-  const p = param.trim();
-  if (!p) return null;
-  const lower = p.toLowerCase();
-  const exact = topicTags.find((t) => t.toLowerCase() === lower);
-  if (exact) return exact;
-  if (isHomeTopic(p)) {
-    const kw = homeTopicToSearchParam(p);
+  if (tags.length > 0) {
     return (
-      topicTags.find((t) => t.toLowerCase() === kw) ||
-      topicTags.find((t) => t.toLowerCase().includes(kw)) ||
-      null
+      <div className={`flex flex-wrap gap-2 ${wrapClassName}`}>
+        {tags.map((tag, ti) => (
+          <span key={`${tag}-${ti}`} className={pillIndigo}>
+            {tag}
+          </span>
+        ))}
+      </div>
     );
   }
-  return topicTags.find((t) => t.toLowerCase().includes(lower)) ?? null;
+  if (fallback) {
+    return (
+      <div className={`flex flex-wrap gap-2 ${wrapClassName}`}>
+        <span className={pillGrey}>{fallback}</span>
+      </div>
+    );
+  }
+  return null;
 }
 
-function questionMatchesSearch(q: QuestionSummary, search: string): boolean {
-  if (!search) return true;
-  const s = search.toLowerCase();
-  const cat = categoryAsString((q as QuestionSummary & { category?: unknown }).category);
-  const hay = `${q.question_text_snippet || ""} ${q.paper_title || ""} ${cat}`.toLowerCase();
-  return hay.includes(s);
+function parseYearField(s: string): number | undefined {
+  const t = s.trim();
+  if (!t) return undefined;
+  const n = parseInt(t, 10);
+  return Number.isFinite(n) ? n : undefined;
 }
 
-function questionMatchesTopicTags(q: QuestionSummary, selected: Set<string>): boolean {
-  if (selected.size === 0) return true;
-  const tags = categoryToTags((q as QuestionSummary & { category?: unknown }).category);
-  const lowerTags = new Set(tags.map((t) => t.toLowerCase()));
-  return Array.from(selected).some((sel) => lowerTags.has(sel.toLowerCase()));
+function sortQuestions(list: QuestionSummary[], mode: SortMode): QuestionSummary[] {
+  const arr = [...list];
+  if (mode === "newest") {
+    arr.sort((a, b) => (b.year ?? -1) - (a.year ?? -1));
+  } else if (mode === "oldest") {
+    arr.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+  }
+  return arr;
 }
 
-function questionMatchesCountries(q: QuestionSummary, selected: Set<string>): boolean {
-  if (selected.size === 0) return true;
-  const c = (q.country || "").trim();
-  return selected.has(c);
+function paperSummaryToGroup(p: PaperSummary): PaperGroup {
+  const id = String(p.id ?? "").trim();
+  return {
+    key: id || `doc:${p.document_id ?? "unknown"}`,
+    paperId: id || null,
+    title: (p.title || p.document_id || "Untitled").trim(),
+    year: p.year != null && Number.isFinite(Number(p.year)) ? Number(p.year) : null,
+  };
 }
 
-function questionMatchesPapers(q: QuestionSummary, selected: Set<string>): boolean {
-  if (selected.size === 0) return true;
-  const t = (q.paper_title || "").trim();
-  return selected.has(t);
-}
-
-function questionMatchesYearCheckbox(q: QuestionSummary, selected: Set<number>): boolean {
-  if (selected.size === 0) return true;
-  if (q.year == null || !Number.isFinite(Number(q.year))) return false;
-  return selected.has(Number(q.year));
-}
-
-function questionMatchesYearRange(
-  q: QuestionSummary,
-  min: number | null,
-  max: number | null
-): boolean {
-  if (min == null && max == null) return true;
-  if (q.year == null || !Number.isFinite(Number(q.year))) return false;
-  const y = Number(q.year);
-  if (min != null && y < min) return false;
-  if (max != null && y > max) return false;
-  return true;
+function sortPaperGroups(list: PaperGroup[], mode: SortMode): PaperGroup[] {
+  const arr = [...list];
+  if (mode === "newest") {
+    arr.sort((a, b) => (b.year ?? -1) - (a.year ?? -1));
+  } else if (mode === "oldest") {
+    arr.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+  } else {
+    arr.sort((a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+    );
+  }
+  return arr;
 }
 
 function ChevronRight({ className }: { className?: string }) {
@@ -211,42 +224,195 @@ function ChevronRight({ className }: { className?: string }) {
   );
 }
 
-function QuestionCard({ q }: { q: QuestionSummary }) {
+function ChevronDown({ className, open }: { className?: string; open?: boolean }) {
+  return (
+    <svg
+      className={`${className ?? ""} transition-transform ${open ? "rotate-180" : ""}`}
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+function SlidersIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M9 21H5M15 15h-4M19 9h-4" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function CalendarIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function GridViewIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 0h7v7h-7v-7z" opacity=".9" />
+    </svg>
+  );
+}
+
+function ListViewIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function QuestionCard({ q, listMode }: { q: QuestionSummary; listMode?: boolean }) {
   const id = String(q.id ?? "").trim();
-  const tags = categoryToTags((q as QuestionSummary & { category?: unknown }).category);
   const text = (q.question_text_snippet || "").trim() || "—";
   const source = (q.paper_title || "").trim() || "Source not linked";
   const year = q.year != null ? String(q.year) : "—";
+  const cat = (q as QuestionSummary & { category?: unknown }).category;
+
+  const pad = listMode ? "p-4" : "p-5";
+  const rounded = listMode ? "rounded-xl" : "rounded-2xl";
+  const tagWrap = listMode ? "mb-2" : "mb-3";
 
   return (
-    <li className="rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm transition hover:shadow-md">
-      {tags.length > 0 && (
-        <div className="mb-3 flex flex-wrap gap-2">
-          {tags.map((tag, ti) => (
-            <span
-              key={`${tag}-${ti}`}
-              className="rounded-full bg-[#f3f4f6] px-2.5 py-1 text-xs text-[#4b5563]"
-            >
-              {tag}
+    <li className={`${rounded} border border-[#e5e7eb] bg-white ${pad} shadow-sm transition hover:shadow-md`}>
+      {listMode ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <CategoryTagBadges category={cat} wrapClassName={tagWrap} />
+            <p className="text-[15px] font-semibold leading-snug text-[#111827]">{text}</p>
+            <p className="mt-2 line-clamp-1 text-sm text-[#6b7280]">{source}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-4 text-sm text-[#6b7280]">
+            <span className="inline-flex items-center gap-1">
+              <CalendarIcon className="text-[#9ca3af]" />
+              {year}
             </span>
-          ))}
+            {id ? (
+              <Link
+                href={`/questions/${encodeURIComponent(id)}`}
+                className="font-semibold text-[#4f46e5] hover:underline"
+              >
+                View
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <>
+          <CategoryTagBadges category={cat} wrapClassName={tagWrap} />
+          <p className="text-[15px] font-semibold leading-snug text-[#111827]">{text}</p>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-[#6b7280]">
+            <span className="inline-flex items-center gap-1">
+              <CalendarIcon className="text-[#9ca3af]" />
+              {year}
+            </span>
+          </div>
+          <div className="mt-4 border-t border-[#f3f4f6] pt-3">
+            <p className="text-xs text-[#6b7280]">Source / paper</p>
+            <p className="mt-1 line-clamp-2 text-sm font-medium text-[#111827]">{source}</p>
+          </div>
+          {id ? (
+            <Link
+              href={`/questions/${encodeURIComponent(id)}`}
+              className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#4f46e5] hover:underline"
+            >
+              View question
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          ) : null}
+        </>
+      )}
+    </li>
+  );
+}
+
+function PaperCard({ paper, listMode }: { paper: PaperGroup; listMode?: boolean }) {
+  const href = paper.paperId ? `/papers/${encodeURIComponent(paper.paperId)}` : null;
+  const year = paper.year != null ? String(paper.year) : "—";
+  const pad = listMode ? "p-4" : "p-5";
+  const rounded = listMode ? "rounded-xl" : "rounded-2xl";
+
+  const meta = (
+    <div className={`flex flex-wrap items-center gap-3 text-sm text-[#6b7280] ${listMode ? "" : "mt-3"}`}>
+      <span className="inline-flex items-center gap-1">
+        <CalendarIcon className="text-[#9ca3af]" />
+        {year}
+      </span>
+      {paper.questionCount != null ? (
+        <span>
+          {paper.questionCount} question{paper.questionCount === 1 ? "" : "s"}
+        </span>
+      ) : null}
+    </div>
+  );
+
+  if (listMode) {
+    return (
+      <li className={`${rounded} border border-[#e5e7eb] bg-white ${pad} shadow-sm transition hover:shadow-md`}>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-[#111827]">
+            {href ? (
+              <Link href={href} className="hover:text-[#4f46e5] hover:underline">
+                {paper.title}
+              </Link>
+            ) : (
+              paper.title
+            )}
+          </p>
+          {meta}
+          {href ? (
+            <Link
+              href={href}
+              className="shrink-0 text-sm font-semibold text-[#4f46e5] hover:underline sm:ml-2"
+            >
+              View
+            </Link>
+          ) : null}
+        </div>
+        {!href ? (
+          <p className="mt-2 text-xs text-[#9ca3af]">No paper record id linked.</p>
+        ) : null}
+      </li>
+    );
+  }
+
+  const inner = (
+    <>
+      <p className="text-[15px] font-semibold leading-snug text-[#111827]">{paper.title}</p>
+      {meta}
+    </>
+  );
+
+  return (
+    <li className={`${rounded} border border-[#e5e7eb] bg-white ${pad} shadow-sm transition hover:shadow-md`}>
+      {href ? (
+        <Link href={href} className="block hover:opacity-95">
+          {inner}
+          <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#4f46e5]">
+            View paper
+            <ChevronRight className="h-4 w-4" />
+          </span>
+        </Link>
+      ) : (
+        <div>
+          {inner}
+          <p className="mt-2 text-xs text-[#9ca3af]">No paper record id — open a question to find the study.</p>
         </div>
       )}
-      <p className="text-[15px] font-semibold leading-snug text-[#111827]">{text}</p>
-      <div className="mt-4 border-t border-[#f3f4f6] pt-3">
-        <p className="text-xs text-[#6b7280]">Source / paper</p>
-        <p className="mt-1 line-clamp-2 text-sm font-medium text-[#111827]">{source}</p>
-        <p className="mt-2 text-xs text-[#6b7280]">Year: {year}</p>
-      </div>
-      {id ? (
-        <Link
-          href={`/questions/${encodeURIComponent(id)}`}
-          className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#4f46e5] hover:underline"
-        >
-          View question
-          <ChevronRight className="h-4 w-4" />
-        </Link>
-      ) : null}
     </li>
   );
 }
@@ -271,18 +437,82 @@ function CardSkeleton() {
   );
 }
 
-function FilterSection({
+function PaperCardSkeleton() {
+  return (
+    <li className="animate-pulse rounded-2xl border border-[#e5e7eb] bg-white p-5">
+      <div className="space-y-2">
+        <div className="h-5 w-[85%] rounded bg-[#e5e7eb]" />
+        <div className="h-4 w-40 rounded bg-[#e5e7eb]" />
+      </div>
+    </li>
+  );
+}
+
+function CollapsibleFilterSection({
   title,
+  defaultOpen = true,
   children,
 }: {
   title: string;
+  defaultOpen?: boolean;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="border-b border-[#e5e7eb] py-4 last:border-b-0">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-[#6b7280]">{title}</h3>
-      <div className="mt-3 space-y-2">{children}</div>
+    <div className="border-b border-[#e5e7eb] py-3 last:border-b-0">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-2 text-left"
+        aria-expanded={open}
+      >
+        <h3 className="text-sm font-semibold text-[#111827]">{title}</h3>
+        <ChevronDown className="shrink-0 text-[#6b7280]" open={open} />
+      </button>
+      {open ? <div className="mt-3 space-y-2">{children}</div> : null}
     </div>
+  );
+}
+
+function FilterCheckboxesWithMore({
+  options,
+  selected,
+  onToggle,
+  initialVisible = FILTER_CHECKBOX_INITIAL,
+}: {
+  options: readonly string[];
+  selected: Set<string>;
+  onToggle: (value: string) => void;
+  initialVisible?: number;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const cap = Math.min(initialVisible, options.length);
+  const hiddenCount = options.length - cap;
+  const visibleOpts = expanded ? options : options.slice(0, cap);
+
+  return (
+    <>
+      {visibleOpts.map((opt) => (
+        <label key={opt} className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]">
+          <input
+            type="checkbox"
+            checked={selected.has(opt)}
+            onChange={() => onToggle(opt)}
+            className="mt-0.5 rounded border-[#d1d5db] text-[#4f46e5] focus:ring-[#4f46e5]"
+          />
+          <span className="leading-snug">{opt}</span>
+        </label>
+      ))}
+      {!expanded && hiddenCount > 0 ? (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="text-xs font-medium text-[#4f46e5] hover:underline"
+        >
+          Show more ({hiddenCount})
+        </button>
+      ) : null}
+    </>
   );
 }
 
@@ -291,27 +521,69 @@ export default function DatabaseExplorer() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const fetchGenerationRef = useRef(0);
-  const urlTopicAppliedRef = useRef(false);
 
-  const [allQuestions, setAllQuestions] = useState<QuestionSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const topicParam = searchParams.get("topic");
+  const topicFromUrl: HomeTopic | null =
+    topicParam && isHomeTopic(topicParam) ? topicParam : null;
 
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
 
-  const [selectedTopics, setSelectedTopics] = useState<Set<string>>(() => new Set());
-  const [selectedCountries, setSelectedCountries] = useState<Set<string>>(() => new Set());
-  const [selectedYears, setSelectedYears] = useState<Set<number>>(() => new Set());
-  const [yearRangeMin, setYearRangeMin] = useState<number | null>(null);
-  const [yearRangeMax, setYearRangeMax] = useState<number | null>(null);
-  const [selectedPapers, setSelectedPapers] = useState<Set<string>>(() => new Set());
+  const [selectedTechnologies, setSelectedTechnologies] = useState<Set<string>>(() => new Set());
+  const [selectedGeography, setSelectedGeography] = useState<Set<string>>(() => new Set());
+  const [selectedResponseTypes, setSelectedResponseTypes] = useState<Set<string>>(() => new Set());
+  const [yearMinInput, setYearMinInput] = useState("");
+  const [yearMaxInput, setYearMaxInput] = useState("");
+
+  const technologyPipe = useMemo(() => joinPipeSelection(selectedTechnologies), [selectedTechnologies]);
+  const geographyPipe = useMemo(() => joinPipeSelection(selectedGeography), [selectedGeography]);
+  const responseScalePipe = useMemo(
+    () => joinPipeSelection(selectedResponseTypes),
+    [selectedResponseTypes]
+  );
+
   const [page, setPage] = useState(1);
+  const [mainTab, setMainTab] = useState<MainTab>("questions");
+  const [filtersVisible, setFiltersVisible] = useState(true);
+  const [sortMode, setSortMode] = useState<SortMode>("relevance");
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+  const [questionRows, setQuestionRows] = useState<QuestionSummary[]>([]);
+  const [questionsTotal, setQuestionsTotal] = useState(0);
+  const [paperRows, setPaperRows] = useState<PaperGroup[]>([]);
+  const [papersTotal, setPapersTotal] = useState(0);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
     return () => clearTimeout(t);
   }, [searchInput]);
+
+  const qParam = searchParams.get("q");
+  useEffect(() => {
+    if (qParam != null && qParam !== "") {
+      setSearchInput(qParam);
+      setDebouncedSearch(qParam.trim());
+    }
+  }, [qParam]);
+
+  const yearMinParsed = useMemo(() => parseYearField(yearMinInput), [yearMinInput]);
+  const yearMaxParsed = useMemo(() => parseYearField(yearMaxInput), [yearMaxInput]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [
+    debouncedSearch,
+    topicParam,
+    technologyPipe,
+    geographyPipe,
+    responseScalePipe,
+    yearMinInput,
+    yearMaxInput,
+    mainTab,
+  ]);
 
   useEffect(() => {
     const ac = new AbortController();
@@ -325,9 +597,44 @@ export default function DatabaseExplorer() {
       try {
         for (let attempt = 1; attempt <= FETCH_RETRY_ATTEMPTS; attempt += 1) {
           try {
-            const data = await loadAllQuestions(ac.signal);
-            if (gen !== fetchGenerationRef.current) return;
-            setAllQuestions(data);
+            if (mainTab === "questions") {
+              const res = await fetchQuestions(
+                {
+                  q: debouncedSearch || undefined,
+                  search: topicFromUrl ? homeTopicToSearchParam(topicFromUrl) : undefined,
+                  country: geographyPipe || undefined,
+                  category: technologyPipe || undefined,
+                  response_scale: responseScalePipe || undefined,
+                  year_min: yearMinParsed,
+                  year_max: yearMaxParsed,
+                  page,
+                  page_size: PAGE_SIZE,
+                },
+                { signal: ac.signal, timeoutMs: FETCH_TIMEOUT_MS }
+              );
+              if (gen !== fetchGenerationRef.current) return;
+              const rows = Array.isArray(res?.questions) ? res.questions : [];
+              const total = typeof res?.total === "number" ? res.total : rows.length;
+              setQuestionRows(rows);
+              setQuestionsTotal(total);
+            } else {
+              const res = await fetchPapers(
+                {
+                  q: debouncedSearch || undefined,
+                  country: geographyPipe || undefined,
+                  year_min: yearMinParsed,
+                  year_max: yearMaxParsed,
+                  page,
+                  page_size: PAGE_SIZE,
+                },
+                { signal: ac.signal, timeoutMs: FETCH_TIMEOUT_MS }
+              );
+              if (gen !== fetchGenerationRef.current) return;
+              const papers = Array.isArray(res?.papers) ? res.papers : [];
+              const total = typeof res?.total === "number" ? res.total : papers.length;
+              setPaperRows(papers.map(paperSummaryToGroup));
+              setPapersTotal(total);
+            }
             setError(null);
             return;
           } catch (e: unknown) {
@@ -341,483 +648,488 @@ export default function DatabaseExplorer() {
           }
         }
         if (gen !== fetchGenerationRef.current) return;
-        setAllQuestions([]);
-        setError(
-          isApiTimeoutError(lastError)
-            ? API_TIMEOUT_MESSAGE
-            : API_ERROR_MESSAGE
-        );
+        setQuestionRows([]);
+        setPaperRows([]);
+        setError(isApiTimeoutError(lastError) ? API_TIMEOUT_MESSAGE : API_ERROR_MESSAGE);
       } finally {
         if (gen === fetchGenerationRef.current) setLoading(false);
       }
     })();
 
     return () => ac.abort();
-  }, []);
+  }, [
+    mainTab,
+    page,
+    debouncedSearch,
+    topicParam,
+    technologyPipe,
+    geographyPipe,
+    responseScalePipe,
+    yearMinParsed,
+    yearMaxParsed,
+  ]);
 
-  const topicOptions = useMemo(
-    () => deriveSortedTopicTags(allQuestions),
-    [allQuestions]
-  );
-  const countryOptions = useMemo(
-    () => deriveSortedCountries(allQuestions),
-    [allQuestions]
-  );
-  const yearOptions = useMemo(() => deriveSortedYears(allQuestions), [allQuestions]);
-  const topPaperOptions = useMemo(
-    () => topPaperTitles(allQuestions, TOP_PAPERS),
-    [allQuestions]
-  );
-
-  const useYearCheckboxes = yearOptions.length > 0 && yearOptions.length <= YEAR_CHECKBOX_THRESHOLD;
-
-  useEffect(() => {
-    if (yearOptions.length === 0) {
-      setYearRangeMin(null);
-      setYearRangeMax(null);
-      return;
-    }
-    if (!useYearCheckboxes) {
-      const lo = yearOptions[0];
-      const hi = yearOptions[yearOptions.length - 1];
-      setYearRangeMin((prev) => (prev == null ? lo : prev));
-      setYearRangeMax((prev) => (prev == null ? hi : prev));
-    }
-  }, [yearOptions, useYearCheckboxes]);
-
-  useEffect(() => {
-    if (allQuestions.length === 0 || urlTopicAppliedRef.current) return;
-    const raw = searchParams.get("topic");
-    if (!raw) {
-      urlTopicAppliedRef.current = true;
-      return;
-    }
-    const tags = deriveSortedTopicTags(allQuestions);
-    const matched = matchUrlTopicParam(raw, tags);
-    if (matched) {
-      setSelectedTopics(new Set([matched]));
-    }
-    urlTopicAppliedRef.current = true;
-  }, [allQuestions, searchParams]);
-
-  const syncTopicToUrl = useCallback(
-    (next: Set<string>) => {
+  const setTopicInUrl = useCallback(
+    (next: HomeTopic | null) => {
       const params = new URLSearchParams(searchParams.toString());
-      if (next.size === 1) {
-        const [only] = Array.from(next);
-        params.set("topic", only);
-      } else {
-        params.delete("topic");
-      }
+      if (next) params.set("topic", next);
+      else params.delete("topic");
       const qs = params.toString();
       router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      setPage(1);
     },
     [pathname, router, searchParams]
   );
 
-  const toggleTopic = (tag: string) => {
-    setSelectedTopics((prev) => {
-      const next = new Set(prev);
-      if (next.has(tag)) next.delete(tag);
-      else next.add(tag);
-      syncTopicToUrl(next);
-      return next;
-    });
+  const clearFilters = () => {
+    setSelectedTechnologies(new Set());
+    setSelectedGeography(new Set());
+    setSelectedResponseTypes(new Set());
+    setYearMinInput("");
+    setYearMaxInput("");
+    setTopicInUrl(null);
     setPage(1);
   };
 
-  const toggleCountry = (c: string) => {
-    setSelectedCountries((prev) => {
+  const toggleTechnology = (value: string) => {
+    setSelectedTechnologies((prev) => {
       const next = new Set(prev);
-      if (next.has(c)) next.delete(c);
-      else next.add(c);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
       return next;
     });
-    setPage(1);
   };
 
-  const toggleYear = (y: number) => {
-    setSelectedYears((prev) => {
+  const toggleGeography = (value: string) => {
+    setSelectedGeography((prev) => {
       const next = new Set(prev);
-      if (next.has(y)) next.delete(y);
-      else next.add(y);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
       return next;
     });
-    setPage(1);
   };
 
-  const togglePaper = (title: string) => {
-    setSelectedPapers((prev) => {
+  const toggleResponseType = (value: string) => {
+    setSelectedResponseTypes((prev) => {
       const next = new Set(prev);
-      if (next.has(title)) next.delete(title);
-      else next.add(title);
+      if (next.has(value)) next.delete(value);
+      else next.add(value);
       return next;
     });
-    setPage(1);
   };
 
-  const filteredQuestions = useMemo(() => {
-    return allQuestions.filter((q) => {
-      if (!questionMatchesSearch(q, debouncedSearch)) return false;
-      if (!questionMatchesTopicTags(q, selectedTopics)) return false;
-      if (!questionMatchesCountries(q, selectedCountries)) return false;
-      if (!questionMatchesPapers(q, selectedPapers)) return false;
-      if (useYearCheckboxes) {
-        if (!questionMatchesYearCheckbox(q, selectedYears)) return false;
-      } else if (yearOptions.length > 0) {
-        if (!questionMatchesYearRange(q, yearRangeMin, yearRangeMax)) return false;
-      }
-      return true;
-    });
-  }, [
-    allQuestions,
-    debouncedSearch,
-    selectedTopics,
-    selectedCountries,
-    selectedPapers,
-    selectedYears,
-    useYearCheckboxes,
-    yearRangeMin,
-    yearRangeMax,
-    yearOptions.length,
-  ]);
+  const hasActiveFilters =
+    topicFromUrl != null ||
+    selectedTechnologies.size > 0 ||
+    selectedGeography.size > 0 ||
+    selectedResponseTypes.size > 0 ||
+    yearMinInput.trim() !== "" ||
+    yearMaxInput.trim() !== "";
 
-  useEffect(() => {
-    setPage(1);
-  }, [
-    debouncedSearch,
-    selectedTopics,
-    selectedCountries,
-    selectedYears,
-    selectedPapers,
-    yearRangeMin,
-    yearRangeMax,
-    useYearCheckboxes,
-  ]);
+  const sortedQuestions = useMemo(
+    () => sortQuestions(questionRows, sortMode),
+    [questionRows, sortMode]
+  );
 
-  const totalFiltered = filteredQuestions.length;
-  const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
-  const pageClamped = Math.min(page, totalPages);
-  const paginatedQuestions = useMemo(() => {
-    const p = Math.min(page, totalPages);
-    const start = (p - 1) * PAGE_SIZE;
-    return filteredQuestions.slice(start, start + PAGE_SIZE);
-  }, [filteredQuestions, page, totalPages]);
+  const sortedPapers = useMemo(
+    () => sortPaperGroups(paperRows, sortMode),
+    [paperRows, sortMode]
+  );
+
+  const questionTotalPages = Math.max(1, Math.ceil(questionsTotal / PAGE_SIZE));
+  const paperTotalPages = Math.max(1, Math.ceil(papersTotal / PAGE_SIZE));
+  const activeTotalPages = mainTab === "questions" ? questionTotalPages : paperTotalPages;
+  const pageClamped = Math.min(page, activeTotalPages);
 
   useEffect(() => {
     if (page !== pageClamped) setPage(pageClamped);
   }, [page, pageClamped]);
 
-  const clearFilters = () => {
-    setSelectedTopics(new Set());
-    setSelectedCountries(new Set());
-    setSelectedYears(new Set());
-    setSelectedPapers(new Set());
-    if (yearOptions.length > 0) {
-      if (useYearCheckboxes) {
-        /* no-op */
-      } else {
-        setYearRangeMin(yearOptions[0]);
-        setYearRangeMax(yearOptions[yearOptions.length - 1]);
-      }
-    }
-    syncTopicToUrl(new Set());
-    setPage(1);
-  };
+  const listMode = viewMode === "list";
+  const gridClass =
+    listMode ? "grid list-none grid-cols-1 gap-4" : "grid list-none grid-cols-1 gap-5 md:grid-cols-2";
 
-  const hasActiveFilters =
-    selectedTopics.size > 0 ||
-    selectedCountries.size > 0 ||
-    selectedPapers.size > 0 ||
-    selectedYears.size > 0 ||
-    (!useYearCheckboxes &&
-      yearOptions.length > 0 &&
-      (yearRangeMin !== yearOptions[0] || yearRangeMax !== yearOptions[yearOptions.length - 1]));
+  const exportQueryParams = useMemo(
+    () =>
+      buildExportParams({
+        debouncedSearch,
+        topic: topicFromUrl,
+        technologyPipe,
+        geographyPipe,
+        responseScalePipe,
+        yearMin: yearMinParsed,
+        yearMax: yearMaxParsed,
+      }),
+    [
+      debouncedSearch,
+      topicFromUrl,
+      technologyPipe,
+      geographyPipe,
+      responseScalePipe,
+      yearMinParsed,
+      yearMaxParsed,
+    ]
+  );
+
+  const headerCountLabel =
+    mainTab === "questions"
+      ? `${questionsTotal.toLocaleString()} questions`
+      : `${papersTotal.toLocaleString()} papers`;
 
   return (
-    <div className="mx-auto flex max-w-[1400px] flex-col gap-6 px-4 py-8 lg:flex-row lg:gap-8">
-      <aside className="w-full shrink-0 lg:w-[250px]">
-        <div className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:rounded-xl lg:border lg:border-[#e5e7eb] lg:bg-[#fafafa] lg:p-4">
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-[#111827]">Filters</h2>
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="text-xs font-medium text-[#5e5ce6] hover:underline"
-              >
-                Clear
-              </button>
-            ) : null}
-          </div>
-          <p className="mb-4 text-xs text-[#6b7280]">
-            Options are built from the loaded questions. Changing filters updates the list
-            instantly.
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <header className="border-b border-[#e5e7eb] pb-8">
+        <h1 className="text-3xl font-bold tracking-tight text-[#111827]">Search Database</h1>
+        <p className="mt-2 text-[#6b7280]">
+          Explore 1,000+ survey questions about AI research, ethics, and governance
+        </p>
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <button
+            type="button"
+            onClick={() => setFiltersVisible((v) => !v)}
+            className="inline-flex w-fit items-center gap-2 rounded-full border border-[#e5e7eb] bg-white px-4 py-2 text-sm font-medium text-[#374151] shadow-sm transition hover:bg-[#f9fafb]"
+          >
+            <SlidersIcon className="text-[#6b7280]" />
+            {filtersVisible ? "Hide filters" : "Show filters"}
+          </button>
+          <p className="text-sm text-[#6b7280]">
+            {!loading && !error ? (
+              <span className="font-semibold text-[#111827]">{headerCountLabel}</span>
+            ) : (
+              <span>Loading…</span>
+            )}
           </p>
+        </div>
+      </header>
 
-          {!loading && allQuestions.length === 0 && !error ? (
-            <p className="text-sm text-[#6b7280]">No questions loaded.</p>
-          ) : null}
+      {error ? (
+        <p className="mt-6 text-sm text-[#b45309]" role="alert">
+          {error}
+        </p>
+      ) : null}
 
-          {topicOptions.length > 0 ? (
-            <FilterSection title="Topic (category)">
-              <div className="max-h-48 space-y-2 overflow-y-auto pr-1">
-                {topicOptions.map((tag) => (
-                  <label
-                    key={tag}
-                    className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]"
+      <div className={`mt-8 flex flex-col gap-8 ${filtersVisible ? "lg:flex-row lg:items-start" : ""}`}>
+        {filtersVisible ? (
+          <aside className="w-full shrink-0 lg:w-[250px]">
+            <div className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto lg:rounded-xl lg:border lg:border-[#e5e7eb] lg:bg-[#fafafa] lg:p-4">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-[#111827]">
+                  <SlidersIcon className="text-[#6b7280]" />
+                  Filters
+                </h2>
+                {hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="text-xs font-semibold text-[#4f46e5] hover:underline"
                   >
-                    <input
-                      type="checkbox"
-                      checked={selectedTopics.has(tag)}
-                      onChange={() => toggleTopic(tag)}
-                      className="mt-0.5 rounded border-[#d1d5db] text-[#5e5ce6] focus:ring-[#5e5ce6]"
-                    />
-                    <span className="leading-snug">{tag}</span>
-                  </label>
-                ))}
+                    Clear filters
+                  </button>
+                ) : null}
               </div>
-            </FilterSection>
-          ) : !loading ? (
-            <FilterSection title="Topic (category)">
-              <p className="text-xs text-[#9ca3af]">No category values in data.</p>
-            </FilterSection>
-          ) : null}
+              <p className="mb-4 text-xs text-[#6b7280]">
+                Multi-select options are combined with OR and sent to the API (pipe-separated). Topic uses the{" "}
+                <code className="rounded bg-[#e5e7eb] px-1">search</code> param; technologies use{" "}
+                <code className="rounded bg-[#e5e7eb] px-1">category</code>; geography uses{" "}
+                <code className="rounded bg-[#e5e7eb] px-1">country</code>; response types use{" "}
+                <code className="rounded bg-[#e5e7eb] px-1">response_scale</code>.
+              </p>
 
-          {countryOptions.length > 0 ? (
-            <FilterSection title="Country">
-              <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
-                {countryOptions.map((c) => (
-                  <label
-                    key={c}
-                    className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]"
-                  >
+              <CollapsibleFilterSection title="Topic">
+                <div className="space-y-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]">
                     <input
-                      type="checkbox"
-                      checked={selectedCountries.has(c)}
-                      onChange={() => toggleCountry(c)}
-                      className="mt-0.5 rounded border-[#d1d5db] text-[#5e5ce6] focus:ring-[#5e5ce6]"
+                      type="radio"
+                      name="db-topic"
+                      checked={topicFromUrl == null}
+                      onChange={() => setTopicInUrl(null)}
+                      className="border-[#d1d5db] text-[#4f46e5] focus:ring-[#4f46e5]"
                     />
-                    <span className="leading-snug">{c}</span>
+                    <span>All Topics</span>
                   </label>
-                ))}
-              </div>
-            </FilterSection>
-          ) : !loading && allQuestions.length > 0 ? (
-            <FilterSection title="Country">
-              <p className="text-xs text-[#9ca3af]">No country values in data.</p>
-            </FilterSection>
-          ) : null}
-
-          {yearOptions.length > 0 ? (
-            <FilterSection title="Year">
-              {useYearCheckboxes ? (
-                <div className="max-h-40 space-y-2 overflow-y-auto pr-1">
-                  {yearOptions.map((y) => (
-                    <label
-                      key={y}
-                      className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]"
-                    >
+                  {SIDEBAR_TOPICS.map((t) => (
+                    <label key={t} className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]">
                       <input
-                        type="checkbox"
-                        checked={selectedYears.has(y)}
-                        onChange={() => toggleYear(y)}
-                        className="rounded border-[#d1d5db] text-[#5e5ce6] focus:ring-[#5e5ce6]"
+                        type="radio"
+                        name="db-topic"
+                        checked={topicFromUrl === t}
+                        onChange={() => setTopicInUrl(t)}
+                        className="border-[#d1d5db] text-[#4f46e5] focus:ring-[#4f46e5]"
                       />
-                      {y}
+                      <span>{t}</span>
                     </label>
                   ))}
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <label className="flex flex-1 flex-col text-xs text-[#6b7280]">
-                      Min
-                      <input
-                        type="number"
-                        value={yearRangeMin ?? ""}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setYearRangeMin(v === "" ? null : Number(v));
-                          setPage(1);
-                        }}
-                        min={yearOptions[0]}
-                        max={yearOptions[yearOptions.length - 1]}
-                        className="mt-1 rounded border border-[#e5e7eb] px-2 py-1.5 text-sm text-[#111827]"
-                      />
-                    </label>
-                    <label className="flex flex-1 flex-col text-xs text-[#6b7280]">
-                      Max
-                      <input
-                        type="number"
-                        value={yearRangeMax ?? ""}
-                        onChange={(e) => {
-                          const v = e.target.value;
-                          setYearRangeMax(v === "" ? null : Number(v));
-                          setPage(1);
-                        }}
-                        min={yearOptions[0]}
-                        max={yearOptions[yearOptions.length - 1]}
-                        className="mt-1 rounded border border-[#e5e7eb] px-2 py-1.5 text-sm text-[#111827]"
-                      />
-                    </label>
-                  </div>
-                  <input
-                    type="range"
-                    min={yearOptions[0]}
-                    max={yearOptions[yearOptions.length - 1]}
-                    value={
-                      yearRangeMin ??
-                      yearOptions[0]
-                    }
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setYearRangeMin(v);
-                      if (yearRangeMax != null && v > yearRangeMax) setYearRangeMax(v);
-                      setPage(1);
-                    }}
-                    className="w-full accent-[#5e5ce6]"
-                  />
-                  <input
-                    type="range"
-                    min={yearOptions[0]}
-                    max={yearOptions[yearOptions.length - 1]}
-                    value={
-                      yearRangeMax ??
-                      yearOptions[yearOptions.length - 1]
-                    }
-                    onChange={(e) => {
-                      const v = Number(e.target.value);
-                      setYearRangeMax(v);
-                      if (yearRangeMin != null && v < yearRangeMin) setYearRangeMin(v);
-                      setPage(1);
-                    }}
-                    className="w-full accent-[#5e5ce6]"
-                  />
-                  <p className="text-xs text-[#9ca3af]">
-                    Range {yearRangeMin ?? "—"} – {yearRangeMax ?? "—"}
-                  </p>
-                </div>
-              )}
-            </FilterSection>
-          ) : !loading && allQuestions.length > 0 ? (
-            <FilterSection title="Year">
-              <p className="text-xs text-[#9ca3af]">No year values in data.</p>
-            </FilterSection>
-          ) : null}
+              </CollapsibleFilterSection>
 
-          {topPaperOptions.length > 0 ? (
-            <FilterSection title="Paper / source (top 10)">
-              <div className="space-y-2">
-                {topPaperOptions.map((title) => (
-                  <label
-                    key={title}
-                    className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]"
-                  >
+              <CollapsibleFilterSection title="Technologies">
+                <FilterCheckboxesWithMore
+                  options={TECHNOLOGY_OPTIONS}
+                  selected={selectedTechnologies}
+                  onToggle={toggleTechnology}
+                />
+              </CollapsibleFilterSection>
+
+              <CollapsibleFilterSection title="Geography">
+                <FilterCheckboxesWithMore
+                  options={GEOGRAPHY_OPTIONS}
+                  selected={selectedGeography}
+                  onToggle={toggleGeography}
+                />
+              </CollapsibleFilterSection>
+
+              <CollapsibleFilterSection title="Year range">
+                <div className="flex gap-2">
+                  <label className="flex flex-1 flex-col text-xs font-medium text-[#374151]">
+                    From
                     <input
-                      type="checkbox"
-                      checked={selectedPapers.has(title)}
-                      onChange={() => togglePaper(title)}
-                      className="mt-0.5 rounded border-[#d1d5db] text-[#5e5ce6] focus:ring-[#5e5ce6]"
+                      type="number"
+                      inputMode="numeric"
+                      value={yearMinInput}
+                      onChange={(e) => setYearMinInput(e.target.value)}
+                      placeholder="YYYY"
+                      className="mt-1 rounded-lg border border-[#e5e7eb] px-2 py-1.5 text-sm text-[#111827]"
                     />
-                    <span className="line-clamp-3 leading-snug" title={title}>
-                      {title}
-                    </span>
                   </label>
-                ))}
-              </div>
-            </FilterSection>
-          ) : !loading && allQuestions.length > 0 ? (
-            <FilterSection title="Paper / source (top 10)">
-              <p className="text-xs text-[#9ca3af]">No paper titles in data.</p>
-            </FilterSection>
-          ) : null}
-        </div>
-      </aside>
+                  <label className="flex flex-1 flex-col text-xs font-medium text-[#374151]">
+                    To
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={yearMaxInput}
+                      onChange={(e) => setYearMaxInput(e.target.value)}
+                      placeholder="YYYY"
+                      className="mt-1 rounded-lg border border-[#e5e7eb] px-2 py-1.5 text-sm text-[#111827]"
+                    />
+                  </label>
+                </div>
+              </CollapsibleFilterSection>
 
-      <div className="min-w-0 flex-1">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-[#111827]">Question database</h1>
-          <p className="mt-1 text-sm text-[#6b7280]">
-            Browse survey questions from the cached Airtable-backed collection. Filters apply on
-            this device to the full dataset loaded from the API.
-          </p>
-        </div>
+              <CollapsibleFilterSection title="Response types">
+                <FilterCheckboxesWithMore
+                  options={RESPONSE_TYPE_OPTIONS}
+                  selected={selectedResponseTypes}
+                  onToggle={toggleResponseType}
+                  initialVisible={RESPONSE_TYPE_OPTIONS.length}
+                />
+              </CollapsibleFilterSection>
+            </div>
+          </aside>
+        ) : null}
 
-        <label className="block text-sm font-medium text-[#374151]">
-          Search
+        <div className="min-w-0 flex-1">
+          <label className="sr-only" htmlFor="db-search">
+            Search questions, studies, or topics
+          </label>
           <input
+            id="db-search"
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search question text, paper title, category…"
-            className="mt-1 w-full rounded-lg border border-[#e5e7eb] px-3 py-2.5 text-[#111827] placeholder:text-[#9ca3af] focus:border-[#5e5ce6] focus:outline-none focus:ring-1 focus:ring-[#5e5ce6]"
+            placeholder="Search questions, studies, or topics…"
+            className="mb-6 w-full rounded-full border border-[#e5e7eb] bg-[#f9fafb] py-3.5 pl-5 pr-4 text-[#111827] placeholder:text-[#9ca3af] focus:border-[#5e5ce6] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#5e5ce6]/20"
           />
-        </label>
 
-        {error ? (
-          <p className="mt-4 text-sm text-[#b45309]" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-6 flex items-center justify-between gap-4">
-          <h2 className="text-lg font-semibold text-[#111827]">
-            {loading
-              ? "Loading questions…"
-              : `${totalFiltered.toLocaleString()} question${totalFiltered === 1 ? "" : "s"}`}
-          </h2>
-        </div>
-
-        {loading ? (
-          <ul className="mt-6 grid list-none grid-cols-1 gap-5 md:grid-cols-2">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <CardSkeleton key={i} />
-            ))}
-          </ul>
-        ) : paginatedQuestions.length === 0 ? (
-          <p className="mt-8 text-center text-[#6b7280]">
-            {error ? "Try again later." : "No questions match your filters."}
-          </p>
-        ) : (
-          <ul className="mt-6 grid list-none grid-cols-1 gap-5 md:grid-cols-2">
-            {paginatedQuestions.map((q) => (
-              <QuestionCard key={q.id} q={q} />
-            ))}
-          </ul>
-        )}
-
-        {!loading && !error && totalFiltered > PAGE_SIZE && (
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e7eb] pt-6 text-sm">
-            <span className="text-[#6b7280]">
-              Page {pageClamped} of {totalPages}
-            </span>
-            <div className="flex gap-2">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="inline-flex rounded-full border border-[#e5e7eb] bg-[#f3f4f6] p-1">
               <button
                 type="button"
-                disabled={pageClamped <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-[#e5e7eb] px-4 py-2 font-medium text-[#374151] disabled:opacity-40"
+                onClick={() => {
+                  setMainTab("questions");
+                  setPage(1);
+                }}
+                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                  mainTab === "questions"
+                    ? "bg-white text-[#111827] shadow-sm"
+                    : "text-[#6b7280] hover:text-[#111827]"
+                }`}
               >
-                Previous
+                Questions
               </button>
               <button
                 type="button"
-                disabled={pageClamped >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-[#e5e7eb] px-4 py-2 font-medium text-[#374151] disabled:opacity-40"
+                onClick={() => {
+                  setMainTab("papers");
+                  setPage(1);
+                }}
+                className={`rounded-full px-4 py-2 text-sm font-medium transition ${
+                  mainTab === "papers"
+                    ? "bg-white text-[#111827] shadow-sm"
+                    : "text-[#6b7280] hover:text-[#111827]"
+                }`}
               >
-                Next
+                Papers
               </button>
             </div>
-          </div>
-        )}
 
-        <p className="mt-10 text-center text-sm text-[#6b7280]">
-          <Link href="/search" className="font-medium text-[#5e5ce6] hover:underline">
-            Open Search &amp; Browse
-          </Link>
-        </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-xs text-[#9ca3af] max-sm:w-full">
+                Sort applies to the current page only.
+              </p>
+              <label className="flex items-center gap-2 text-sm text-[#374151]">
+                <span className="sr-only">Sort by</span>
+                <select
+                  value={sortMode}
+                  onChange={(e) => setSortMode(e.target.value as SortMode)}
+                  className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#111827] focus:border-[#5e5ce6] focus:outline-none focus:ring-1 focus:ring-[#5e5ce6]"
+                >
+                  <option value="relevance">Most relevant</option>
+                  <option value="newest">Newest first</option>
+                  <option value="oldest">Oldest first</option>
+                </select>
+              </label>
+              <div
+                className="flex rounded-lg border border-[#e5e7eb] bg-white p-0.5"
+                role="group"
+                aria-label="View layout"
+              >
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  aria-pressed={viewMode === "grid"}
+                  className={`rounded-md p-2 ${viewMode === "grid" ? "bg-[#e9e8fd] text-[#5e5ce6]" : "text-[#6b7280]"}`}
+                  title="Grid view"
+                >
+                  <GridViewIcon />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("list")}
+                  aria-pressed={viewMode === "list"}
+                  className={`rounded-md p-2 ${viewMode === "list" ? "bg-[#e9e8fd] text-[#5e5ce6]" : "text-[#6b7280]"}`}
+                  title="List view"
+                >
+                  <ListViewIcon />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {mainTab === "questions" ? (
+            <>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <a
+                  href={exportQuestionsCsv(exportQueryParams)}
+                  download="questions.csv"
+                  className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm font-medium text-[#374151] hover:bg-[#f9fafb]"
+                >
+                  Export CSV
+                </a>
+                <a
+                  href={exportQuestionsJsonUrl(exportQueryParams)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm font-medium text-[#374151] hover:bg-[#f9fafb]"
+                >
+                  Export JSON
+                </a>
+              </div>
+
+              <h2 className="mt-6 text-lg font-semibold text-[#111827]">
+                {loading ? "Loading questions…" : `${questionsTotal.toLocaleString()} questions`}
+              </h2>
+
+              {loading ? (
+                <ul className={`mt-6 ${gridClass}`}>
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <CardSkeleton key={i} />
+                  ))}
+                </ul>
+              ) : sortedQuestions.length === 0 ? (
+                <p className="mt-8 text-center text-[#6b7280]">
+                  {error ? "Try again later." : "No questions match your filters."}
+                </p>
+              ) : (
+                <ul className={`mt-6 ${gridClass}`}>
+                  {sortedQuestions.map((q) => (
+                    <QuestionCard key={q.id} q={q} listMode={listMode} />
+                  ))}
+                </ul>
+              )}
+
+              {!loading && !error && questionTotalPages > 1 ? (
+                <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e7eb] pt-6 text-sm">
+                  <span className="text-[#6b7280]">
+                    Page {pageClamped} of {questionTotalPages}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={pageClamped <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-[#e5e7eb] px-4 py-2 font-medium text-[#374151] disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pageClamped >= questionTotalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                      className="rounded-lg border border-[#e5e7eb] px-4 py-2 font-medium text-[#374151] disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="mt-4 text-xs text-[#6b7280]">
+                Papers are listed from <code className="rounded bg-[#f3f4f6] px-1">/api/papers</code>. Topic, technologies,
+                and response-type filters apply to the Questions tab only; geography and year range apply here too.
+              </p>
+
+              <h2 className="mt-4 text-lg font-semibold text-[#111827]">
+                {loading ? "Loading papers…" : `${papersTotal.toLocaleString()} papers`}
+              </h2>
+
+              {loading ? (
+                <ul className={`mt-6 ${gridClass}`}>
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <PaperCardSkeleton key={i} />
+                  ))}
+                </ul>
+              ) : sortedPapers.length === 0 ? (
+                <p className="mt-8 text-center text-[#6b7280]">
+                  {error ? "Try again later." : "No papers match your filters."}
+                </p>
+              ) : (
+                <ul className={`mt-6 ${gridClass}`}>
+                  {sortedPapers.map((paper) => (
+                    <PaperCard key={paper.key} paper={paper} listMode={listMode} />
+                  ))}
+                </ul>
+              )}
+
+              {!loading && !error && paperTotalPages > 1 ? (
+                <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e7eb] pt-6 text-sm">
+                  <span className="text-[#6b7280]">
+                    Page {pageClamped} of {paperTotalPages}
+                  </span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={pageClamped <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="rounded-lg border border-[#e5e7eb] px-4 py-2 font-medium text-[#374151] disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={pageClamped >= paperTotalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                      className="rounded-lg border border-[#e5e7eb] px-4 py-2 font-medium text-[#374151] disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

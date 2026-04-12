@@ -19,7 +19,7 @@ Open [http://localhost:3000](http://localhost:3000). Ensure the backend is runni
 ## Pages
 
 - **/** — Landing: intro, “Explore Data”, “Documentation”
-- **/search** — Browse papers / questions with filters and pagination; export CSV/JSON when on questions tab
+- **/database** — Search, filters (topic, country, year, paper/source), Questions/Papers tabs, pagination, CSV/JSON export (`/search` redirects here)
 - **/papers/[id]** — Paper detail (metadata, surveys, linked questions)
 - **/questions/[id]** — Question detail (text, scale, category, link to paper)
 - **/docs** — Documentation (schema, coding procedures, contributing)

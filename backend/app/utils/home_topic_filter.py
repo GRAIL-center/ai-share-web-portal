@@ -77,6 +77,7 @@ def filter_question_records(
     category: str | None,
     source: str | None,
     search: str | None,
+    response_scale: str | None = None,
 ) -> list[dict]:
     topic = resolve_topic_from_search(search)
     doc_id_map = papers_by_document_id or {}
@@ -94,6 +95,7 @@ def filter_question_records(
             category,
             source,
             doc_id_map,
+            response_scale=response_scale,
         )
     ]
 

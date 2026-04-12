@@ -33,7 +33,7 @@ function Header() {
             </span>
             <span className="text-xl font-semibold text-[#1f2937]">AI SHARE</span>
           </Link>
-          <form action="/search" method="get" className="hidden sm:block">
+          <form action="/database" method="get" className="hidden sm:block">
             <label className="sr-only" htmlFor="header-search">
               Search
             </label>
@@ -69,17 +69,17 @@ function Footer() {
           <div>
             <h3 className="font-semibold text-[#1f2937]">Navigate</h3>
             <ul className="mt-2 space-y-1 text-sm text-[#4b5563]">
+              <li><Link href="/" className="hover:text-[#5e5ce6]">Home</Link></li>
               <li><Link href="/database" className="hover:text-[#5e5ce6]">Database</Link></li>
-              <li><Link href="/search" className="hover:text-[#5e5ce6]">Search &amp; Browse</Link></li>
-              <li><Link href="/about" className="hover:text-[#5e5ce6]">About</Link></li>
               <li><Link href="/resources" className="hover:text-[#5e5ce6]">Resources</Link></li>
+              <li><Link href="/about" className="hover:text-[#5e5ce6]">About</Link></li>
             </ul>
           </div>
           <div>
             <h3 className="font-semibold text-[#1f2937]">Support</h3>
             <ul className="mt-2 space-y-1 text-sm text-[#4b5563]">
-              <li><Link href="/about" className="hover:text-[#5e5ce6]">FAQ</Link></li>
-              <li><Link href="/about" className="hover:text-[#5e5ce6]">Contact</Link></li>
+              <li><Link href="/about#faq-section" className="hover:text-[#5e5ce6]">FAQ</Link></li>
+              <li><Link href="/about#contact-section" className="hover:text-[#5e5ce6]">Contact</Link></li>
               <li><Link href="/resources?tab=api" className="hover:text-[#5e5ce6]">API Docs</Link></li>
             </ul>
           </div>

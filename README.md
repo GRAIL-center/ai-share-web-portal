@@ -23,7 +23,7 @@ ai-share-web-portal/
     requirements.txt
     .env.example
   frontend/                 # Next.js
-    app/                    # pages: /, /search, /papers/[id], /questions/[id], /docs
+    app/                    # pages: /, /database ( /search redirects ), /papers/[id], /questions/[id], /docs
     lib/api.ts              # API client
   docs/
     schema.md               # Metadata schema / codebook

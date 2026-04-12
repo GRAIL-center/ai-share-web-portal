@@ -17,8 +17,8 @@ export default async function PaperDetailPage({
 
   return (
     <div className="space-y-6">
-      <Link href="/search" className="text-sm text-stone-500 hover:underline">
-        ← Back to search
+      <Link href="/database" className="text-sm text-stone-500 hover:underline">
+        ← Back to database
       </Link>
       <article className="rounded-lg border border-stone-200 bg-white p-6 shadow-sm">
         <h1 className="text-2xl font-bold text-stone-900">{paper.title || paper.document_id || "Untitled"}</h1>
@@ -102,7 +102,7 @@ export default async function PaperDetailPage({
             </ul>
             <p className="mt-2 text-sm text-stone-500">
               Export all questions for this paper from the{" "}
-              <Link href="/search" className="text-blue-600 hover:underline">search page</Link> with filters.
+              <Link href="/database" className="text-blue-600 hover:underline">Database</Link> with filters.
             </p>
           </section>
         )}

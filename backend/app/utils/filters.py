@@ -1,5 +1,14 @@
 """Shared filter logic for papers and questions (used by routers and export)."""
 
+from __future__ import annotations
+
+
+def _split_pipe_list(val: str | None) -> list[str]:
+    """Split multi-value filters (joined with | from the portal)."""
+    if not val or not str(val).strip():
+        return []
+    return [p.strip().lower() for p in str(val).split("|") if p.strip()]
+
 
 def paper_matches(
     norm: dict,
@@ -12,8 +21,11 @@ def paper_matches(
     if q:
         if q.lower() not in (norm.get("title") or "").lower():
             return False
-    if country and (norm.get("country") or "").strip().lower() != country.strip().lower():
-        return False
+    if country:
+        c_raw = (norm.get("country") or "").strip().lower()
+        opts = _split_pipe_list(country)
+        if opts and not any(c_raw == o or o in c_raw for o in opts):
+            return False
     yr = norm.get("year")
     if year_min is not None and (yr is None or yr < year_min):
         return False
@@ -36,20 +48,32 @@ def question_matches(
     category: str | None,
     source: str | None,
     papers_by_document_id: dict | None = None,
+    response_scale: str | None = None,
 ) -> bool:
     if q:
         text = (norm.get("question_text") or norm.get("question_text_snippet") or "").lower()
         if q.lower() not in text:
             return False
-    if country and (norm.get("country") or "").strip().lower() != country.strip().lower():
-        return False
+    if country:
+        c_raw = (norm.get("country") or "").strip().lower()
+        opts = _split_pipe_list(country)
+        if opts and not any(c_raw == o or o in c_raw for o in opts):
+            return False
     yr = norm.get("year")
     if year_min is not None and (yr is None or yr < year_min):
         return False
     if year_max is not None and (yr is None or yr > year_max):
         return False
-    if category and (norm.get("category") or "").strip().lower() != category.strip().lower():
-        return False
+    if category:
+        cat_raw = (norm.get("category") or "").strip().lower()
+        opts = _split_pipe_list(category)
+        if opts and not any(opt in cat_raw for opt in opts):
+            return False
+    if response_scale:
+        scale_raw = (norm.get("response_scale") or "").strip().lower()
+        opts = _split_pipe_list(response_scale)
+        if opts and not any(opt in scale_raw for opt in opts):
+            return False
     if source:
         pid = norm.get("paper_id")
         if isinstance(pid, list):
