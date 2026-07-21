@@ -180,3 +180,45 @@ async def health_schema():
             "questions": questions_result,
         },
     }
+
+
+@router.get("/duplicates/questions")
+async def health_duplicates_questions():
+    """Development-only duplicate diagnostics over the enriched question set.
+
+    Compares raw (pre-dedupe) records against the shared dedupe logic and
+    returns counts plus sample groups. No coder/internal fields are exposed.
+    Disabled when ENVIRONMENT=production.
+    """
+    import os
+
+    from ..utils.dedupe import duplicate_report
+    from ..utils.caching import cache_get
+    from ..utils.enrich import (
+        build_paper_maps,
+        build_survey_maps,
+        enrich_question_year_source,
+        resolve_question_source,
+    )
+    from ..utils.normalize import normalize_paper, normalize_question, normalize_survey
+
+    if os.environ.get("ENVIRONMENT", "").strip().lower() == "production":
+        raise HTTPException(status_code=404, detail="Not available in production")
+
+    questions_raw = cache_get("questions:all")
+    if questions_raw is None:
+        raise HTTPException(status_code=503, detail="Question cache not ready yet")
+
+    papers_norm = [normalize_paper(r) for r in (cache_get("papers:all") or [])]
+    papers_by_id, papers_by_doc = build_paper_maps(papers_norm)
+    surveys_norm = [normalize_survey(r) for r in (cache_get("surveys:all") or [])]
+    surveys_by_id, surveys_by_code, surveys_by_doc = build_survey_maps(surveys_norm)
+
+    normalized = [normalize_question(r) for r in questions_raw]
+    for n in normalized:
+        survey, paper, _ = resolve_question_source(
+            n, surveys_by_id, surveys_by_code, surveys_by_doc, papers_by_id, papers_by_doc
+        )
+        enrich_question_year_source(n, survey, paper)
+
+    return duplicate_report(normalized)

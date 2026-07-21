@@ -111,3 +111,21 @@ def test_normalize_question_topic_1_and_respondent_country():
     assert out["question_text"] == "How much do you trust AI?"
     assert out["category"] == "Trust"
     assert out["country"] == "UK"
+
+
+def test_normalize_question_collects_topic_1_2_3():
+    record = {
+        "id": "recQ4",
+        "fields": {
+            "Question": "Should AI be regulated?",
+            "Question Topic 1": '"Narrow" AI, or Domain Artificial Intelligence',
+            "Question Topic 2": ["Chatbots"],
+            "Question Topic 3": ["Governance", "Ethics"],
+        },
+    }
+    out = normalize_question(record)
+    assert out["category"] == '"Narrow" AI, or Domain Artificial Intelligence'
+    assert '"Narrow" AI, or Domain Artificial Intelligence' in out["topics"]
+    assert "Chatbots" in out["topics"]
+    assert "Governance" in out["topics"]
+    assert "Ethics" in out["topics"]

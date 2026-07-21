@@ -27,7 +27,8 @@ AIRTABLE_RATE_LIMIT_BASE_DELAY = float(get_env("AIRTABLE_RATE_LIMIT_BASE_DELAY",
 DEFAULT_PAGE_SIZE = 20
 MAX_PAGE_SIZE = 100
 
-# Cache TTL (seconds) for Airtable responses
+# Cache TTL (seconds) for individual record lookups (5 min)
+# Bulk "all" caches use 7200s (2h) set explicitly at warmup time
 CACHE_TTL_SECONDS = 300
 # Cache backend: "memory" (default) or "redis". If redis, set REDIS_URL.
 REDIS_URL = get_env("REDIS_URL")

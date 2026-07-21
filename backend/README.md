@@ -39,19 +39,39 @@ uvicorn app.main:app --reload --port 8000
 
 API docs: http://localhost:8000/docs
 
+## Production deployment
+
+Run the backend as an **always-on service** with automatic restart (systemd, Docker restart policy, Cloud Run/App Service, etc.). The frontend must **never** start the backend.
+
+Health probes for the host / orchestrator:
+
+| Probe | Endpoint | Meaning |
+|-------|----------|---------|
+| Liveness | `GET /health` | Process is up (does not wait for Airtable) |
+| Readiness | `GET /ready` (also `/api/ready`) | Usable question data is available (`cache_status` is `ready` or `stale`) |
+
+On startup the API:
+
+1. Hydrates the last successful papers/questions/surveys cache from **Redis** (`REDIS_URL`) or a local file under `backend/.airtable_cache/`
+2. Serves that data immediately as `stale` while refreshing Airtable in the background
+3. Prefetches homepage topics (Ethics, Privacy, Bias, Governance, Safety) after data is available
+
+Never put `AIRTABLE_TOKEN` in the frontend. Keep it server-side only.
+
 ## Endpoints
 
 - `GET /api/papers` — List/search papers (q, country, year_min, year_max, source, page, page_size)
 - `GET /api/papers/{id}` — Paper detail with surveys and questions
-- `GET /api/questions` — List/search questions (q, country, year_min, year_max, category, source, page, page_size)
+- `GET /api/questions` — List/search questions (q, country, year_min, year_max, category, source, page, page_size). Returns **503** with `cache_status=warming` when the cache is not yet usable (not a user-facing failure — the homepage retries).
 - `GET /api/questions/{id}` — Question detail
 - `GET /api/surveys` — List surveys
 - `GET /api/export/questions.csv` — Export filtered questions as CSV (same query params as questions)
 - `GET /api/export/questions.json` — Export filtered questions as JSON
 - `GET /health` — Liveness (no auth when gate is on)
+- `GET /ready` / `GET /api/ready` — Readiness + `cache_status` (`cold` \| `warming` \| `ready` \| `stale` \| `unavailable`)
 - `GET /health/schema` — Validate required Airtable fields exist (one record per table); requires portal token when `PORTAL_PASSWORD` is set.
 
-Data is normalized from Airtable and cached (in-memory or Redis when `REDIS_URL` is set) for 5 minutes. Airtable 429 responses are retried with exponential backoff. Linking (paper↔survey↔question) uses batch-fetched tables to avoid N+1; see `docs/LINKING.md`.
+Data is normalized from Airtable and cached (Redis when `REDIS_URL` is set, otherwise in-memory + local file for bulk tables). Airtable 429 responses are retried with exponential backoff. Linking (paper↔survey↔question) uses batch-fetched tables to avoid N+1; see `docs/LINKING.md`.
 
 ## Tests
 

@@ -2,12 +2,51 @@
 
 from __future__ import annotations
 
+from .topic_category_mapping import expand_category_filter
+
 
 def _split_pipe_list(val: str | None) -> list[str]:
     """Split multi-value filters (joined with | from the portal)."""
     if not val or not str(val).strip():
         return []
     return [p.strip().lower() for p in str(val).split("|") if p.strip()]
+
+
+def _topic_haystacks(norm: dict) -> list[str]:
+    """Lowercased topic strings from category (str/list) and topics[] (Topic 1/2/3)."""
+    values: list[str] = []
+    topics = norm.get("topics")
+    if isinstance(topics, list):
+        for t in topics:
+            if t is None:
+                continue
+            s = str(t).strip()
+            if s:
+                values.append(s)
+    cat = norm.get("category")
+    if isinstance(cat, str):
+        if cat.strip():
+            values.append(cat.strip())
+    elif isinstance(cat, list):
+        for x in cat:
+            if x is None:
+                continue
+            s = str(x).strip()
+            if s:
+                values.append(s)
+    elif cat is not None:
+        s = str(cat).strip()
+        if s:
+            values.append(s)
+    # Dedupe while preserving order
+    seen: set[str] = set()
+    out: list[str] = []
+    for v in values:
+        key = v.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+    return out
 
 
 def paper_matches(
@@ -65,10 +104,13 @@ def question_matches(
     if year_max is not None and (yr is None or yr > year_max):
         return False
     if category:
-        cat_raw = (norm.get("category") or "").strip().lower()
-        opts = _split_pipe_list(category)
-        if opts and not any(opt in cat_raw for opt in opts):
-            return False
+        needles = expand_category_filter(category)
+        haystacks = _topic_haystacks(norm)
+        if needles:
+            if not haystacks:
+                return False
+            if not any(n in h for h in haystacks for n in needles):
+                return False
     if response_scale:
         scale_raw = (norm.get("response_scale") or "").strip().lower()
         opts = _split_pipe_list(response_scale)

@@ -56,7 +56,7 @@ async function proxy(
   let res: Response;
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15_000);
+    const timeoutId = setTimeout(() => controller.abort(), 120_000);
     try {
       console.error("[api-proxy] attempting fetch to:", url);
       res = await fetch(url, {

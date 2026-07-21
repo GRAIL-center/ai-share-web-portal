@@ -15,6 +15,7 @@ from ..airtable_client import (
 from ..config import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE
 from ..models.papers import PaperSummary, PaperDetail, PaperListResponse, SurveyRef, QuestionRef
 from ..utils.caching import cache_get, cache_set
+from ..utils.dedupe import dedupe_questions
 from ..utils.normalize import normalize_paper, normalize_survey, normalize_question
 from ..utils.filters import paper_matches
 
@@ -89,12 +90,16 @@ async def get_paper(paper_id: str):
         linked = sn.get("paper_id") or s.get("fields", {}).get("Paper") or s.get("fields", {}).get("Document ID")
         if _linked_to_this_paper(linked, sn.get("document_id")):
             survey_refs.append(SurveyRef(id=sn["id"], country=sn.get("country"), fieldwork_date=sn.get("fieldwork_date"), sample_size=sn.get("sample_size")))
-    question_refs = []
+    matched_questions = []
     for q in all_questions:
         qn = normalize_question(q)
         linked = qn.get("paper_id") or q.get("fields", {}).get("Paper") or q.get("fields", {}).get("Survey") or q.get("fields", {}).get("Document ID")
         if _linked_to_this_paper(linked, qn.get("document_id")):
-            question_refs.append(QuestionRef(id=qn["id"], question_text_snippet=qn.get("question_text_snippet"), category=qn.get("category")))
+            matched_questions.append(qn)
+    question_refs = [
+        QuestionRef(id=qn["id"], question_text_snippet=qn.get("question_text_snippet"), category=qn.get("category"))
+        for qn in dedupe_questions(matched_questions)
+    ]
     detail = {
         **norm,
         "surveys": survey_refs,
