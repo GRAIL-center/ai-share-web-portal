@@ -1,14 +1,35 @@
-"""Export API: CSV/JSON download for questions (same filters as list questions)."""
+"""Export API: CSV/JSON download for questions (same filters as list questions).
+
+Uses the same enriched + deduplicated question loader as GET /api/questions,
+so exports never contain accidental duplicates and carry resolved year/source.
+"""
 from fastapi import APIRouter, Query
 from fastapi.responses import PlainTextResponse, JSONResponse
 
-from ..airtable_client import fetch_all_records, papers_table, questions_table, table_kind_papers, table_kind_questions
-from ..utils.caching import cache_get, cache_set
-from ..utils.normalize import normalize_question, normalize_paper
 from ..utils.csv_export import build_csv_string
 from ..utils.home_topic_filter import filter_question_records
+from .questions import CacheNotReady, _load_enriched_questions, _warming_response
 
 router = APIRouter(prefix="/api/export", tags=["export"])
+
+
+async def _filtered_questions(
+    q, country, year_min, year_max, category, source, search, response_scale
+):
+    normalized, papers_by_id, papers_by_document_id = await _load_enriched_questions()
+    return filter_question_records(
+        normalized,
+        papers_by_id,
+        papers_by_document_id,
+        q,
+        country,
+        year_min,
+        year_max,
+        category,
+        source,
+        search,
+        response_scale=response_scale,
+    )
 
 
 @router.get("/questions.csv", response_class=PlainTextResponse)
@@ -26,50 +47,19 @@ async def export_questions_csv(
     response_scale: str | None = Query(None),
 ):
     """Download filtered questions as CSV. Query params match GET /api/questions."""
-    papers_raw = cache_get("papers:all")
-    if papers_raw is None:
-        papers_raw = await fetch_all_records(papers_table(), table_kind_papers())
-        cache_set("papers:all", papers_raw)
-    papers_norm = [normalize_paper(r) for r in papers_raw]
-    papers_by_id = {p["id"]: p for p in papers_norm}
-    papers_by_document_id = {str(p["document_id"]).strip(): p for p in papers_norm if p.get("document_id")}
-
-    raw = cache_get("questions:all")
-    if raw is None:
-        raw = await fetch_all_records(questions_table(), table_kind_questions())
-        cache_set("questions:all", raw)
-    normalized = [normalize_question(r) for r in raw]
-    for n in normalized:
-        pid = n.get("paper_id")
-        if isinstance(pid, list):
-            pid = pid[0] if pid else None
-        p = papers_by_id.get(pid) if pid else None
-        if not p and pid:
-            p = papers_by_document_id.get(str(pid).strip())
-        if p:
-            n.setdefault("year", p.get("year"))
-            n.setdefault("paper_title", p.get("title"))
-            n["paper_id"] = pid
-    filtered = filter_question_records(
-        normalized,
-        papers_by_id,
-        papers_by_document_id,
-        q,
-        country,
-        year_min,
-        year_max,
-        category,
-        source,
-        search,
-        response_scale=response_scale,
-    )
+    try:
+        filtered = await _filtered_questions(
+            q, country, year_min, year_max, category, source, search, response_scale
+        )
+    except CacheNotReady as e:
+        return _warming_response(e.cache_status)
     # Use stable column set for CSV
     rows = [
         {
             "id": r["id"],
             "question_text": r.get("question_text") or r.get("question_text_snippet") or "",
             "country": r.get("country") or "",
-            "year": r.get("year") or "",
+            "year": r.get("display_year") or r.get("year") or "",
             "category": r.get("category") or "",
             "paper_id": r.get("paper_id") or "",
             "paper_title": r.get("paper_title") or "",
@@ -92,41 +82,10 @@ async def export_questions_json(
     response_scale: str | None = Query(None),
 ):
     """Download filtered questions as JSON. Query params match GET /api/questions."""
-    papers_raw = cache_get("papers:all")
-    if papers_raw is None:
-        papers_raw = await fetch_all_records(papers_table(), table_kind_papers())
-        cache_set("papers:all", papers_raw)
-    papers_norm = [normalize_paper(r) for r in papers_raw]
-    papers_by_id = {p["id"]: p for p in papers_norm}
-    papers_by_document_id = {str(p["document_id"]).strip(): p for p in papers_norm if p.get("document_id")}
-
-    raw = cache_get("questions:all")
-    if raw is None:
-        raw = await fetch_all_records(questions_table(), table_kind_questions())
-        cache_set("questions:all", raw)
-    normalized = [normalize_question(r) for r in raw]
-    for n in normalized:
-        pid = n.get("paper_id")
-        if isinstance(pid, list):
-            pid = pid[0] if pid else None
-        p = papers_by_id.get(pid) if pid else None
-        if not p and pid:
-            p = papers_by_document_id.get(str(pid).strip())
-        if p:
-            n.setdefault("year", p.get("year"))
-            n.setdefault("paper_title", p.get("title"))
-            n["paper_id"] = pid
-    filtered = filter_question_records(
-        normalized,
-        papers_by_id,
-        papers_by_document_id,
-        q,
-        country,
-        year_min,
-        year_max,
-        category,
-        source,
-        search,
-        response_scale=response_scale,
-    )
+    try:
+        filtered = await _filtered_questions(
+            q, country, year_min, year_max, category, source, search, response_scale
+        )
+    except CacheNotReady as e:
+        return _warming_response(e.cache_status)
     return JSONResponse(content={"questions": filtered, "total": len(filtered)})

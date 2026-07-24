@@ -71,10 +71,18 @@ def extract_technology_strings(fields: dict[str, Any]) -> list[str]:
 
 
 def extract_topic_strings(category_normalized: str | None, fields: dict[str, Any]) -> list[str]:
+    """Collect unique topic labels from normalized category + Question Topic 1/2/3."""
     out: list[str] = []
-    if category_normalized and str(category_normalized).strip():
-        out.append(str(category_normalized).strip())
-    for k in ("Question Topic 2", "Question Topic 3", "Topic", "Topics"):
+    if category_normalized is not None:
+        out.extend(_as_str_list(category_normalized))
+    for k in (
+        "Question Topic 1",
+        "Question Topic 2",
+        "Question Topic 3",
+        "Category",
+        "Topic",
+        "Topics",
+    ):
         if k in fields:
             out.extend(_as_str_list(fields[k]))
     return list(dict.fromkeys(out))

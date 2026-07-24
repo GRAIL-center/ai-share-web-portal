@@ -11,7 +11,7 @@ class PortalGateMiddleware(BaseHTTPMiddleware):
         if not PORTAL_PASSWORD:
             return await call_next(request)
         path = request.url.path
-        if path == "/" or path == "/health" or path == "/docs" or path.startswith("/openapi") or path.startswith("/redoc"):
+        if path == "/" or path == "/health" or path == "/ready" or path == "/api/ready" or path == "/docs" or path.startswith("/openapi") or path.startswith("/redoc"):
             return await call_next(request)
         token = request.headers.get("X-Portal-Token") or request.headers.get("Authorization")
         if token and token.startswith("Bearer "):

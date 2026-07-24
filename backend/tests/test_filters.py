@@ -45,6 +45,52 @@ def test_question_matches_category():
     assert question_matches(norm, {}, None, None, None, None, "Risk", None) is False
 
 
+def test_question_matches_category_across_topic_fields():
+    """Home topics live in Question Topic 3 (list); Topic 1 is often a tech label."""
+    norm = {
+        "question_text": "Is AI ethical?",
+        "category": '"Narrow" AI, or Domain Artificial Intelligence',
+        "topics": [
+            '"Narrow" AI, or Domain Artificial Intelligence',
+            "Chatbots",
+            "Ethics",
+        ],
+    }
+    assert question_matches(norm, {}, None, None, None, None, "Ethics", None) is True
+    assert question_matches(norm, {}, None, None, None, None, "ethics", None) is True
+    assert question_matches(norm, {}, None, None, None, None, "Privacy", None) is False
+
+
+def test_question_matches_category_governance_alias_regulation():
+    norm = {
+        "question_text": "Who should regulate AI?",
+        "category": "General AI (i.e., AI without mentioning anything)",
+        "topics": [
+            "General AI (i.e., AI without mentioning anything)",
+            "Regulation",
+        ],
+    }
+    assert question_matches(norm, {}, None, None, None, None, "Governance", None) is True
+
+
+def test_question_matches_category_list_and_null_safe():
+    norm_list = {"question_text": "X", "category": ["Ethics", "Trust"]}
+    assert question_matches(norm_list, {}, None, None, None, None, "Ethics", None) is True
+
+    norm_missing = {"question_text": "X"}
+    assert question_matches(norm_missing, {}, None, None, None, None, None, None) is True
+    assert question_matches(norm_missing, {}, None, None, None, None, "Ethics", None) is False
+
+
+def test_question_matches_category_no_match_returns_false_not_error():
+    norm = {
+        "question_text": "X",
+        "category": "Other",
+        "topics": ["Other", "Attitude toward certain technologies"],
+    }
+    assert question_matches(norm, {}, None, None, None, None, "Bias", None) is False
+
+
 def test_question_matches_source_via_paper():
     norm = {"paper_id": "recP1", "question_text": "X"}
     papers_by_id = {"recP1": {"source_organization": "Pew"}}

@@ -70,7 +70,14 @@ const RESPONSE_TYPE_OPTIONS = [
 const FILTER_CHECKBOX_INITIAL = 6;
 
 type MainTab = "questions" | "papers";
-type SortMode = "relevance" | "newest" | "oldest";
+type SortMode = "relevance" | "newest" | "oldest" | "sample";
+
+const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: "relevance", label: "Most Relevant" },
+  { value: "newest", label: "Newest First" },
+  { value: "oldest", label: "Oldest First" },
+  { value: "sample", label: "Largest Sample" },
+];
 
 type PaperGroup = {
   key: string;
@@ -171,12 +178,20 @@ function parseYearField(s: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+function sampleSizeOf(q: QuestionSummary): number {
+  const raw = (q as QuestionSummary & { sample_size?: number | string | null }).sample_size;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : -1;
+}
+
 function sortQuestions(list: QuestionSummary[], mode: SortMode): QuestionSummary[] {
   const arr = [...list];
   if (mode === "newest") {
     arr.sort((a, b) => (b.year ?? -1) - (a.year ?? -1));
   } else if (mode === "oldest") {
     arr.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
+  } else if (mode === "sample") {
+    arr.sort((a, b) => sampleSizeOf(b) - sampleSizeOf(a));
   }
   return arr;
 }
@@ -197,12 +212,172 @@ function sortPaperGroups(list: PaperGroup[], mode: SortMode): PaperGroup[] {
     arr.sort((a, b) => (b.year ?? -1) - (a.year ?? -1));
   } else if (mode === "oldest") {
     arr.sort((a, b) => (a.year ?? 9999) - (b.year ?? 9999));
-  } else {
+  } else if (mode === "relevance") {
     arr.sort((a, b) =>
       a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
     );
   }
   return arr;
+}
+
+/**
+ * Accessible custom listbox for the sort control (matches the Figma design;
+ * a native <select> cannot style its open menu consistently).
+ */
+function SortSelect({
+  value,
+  onChange,
+}: {
+  value: SortMode;
+  onChange: (mode: SortMode) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(() =>
+    Math.max(0, SORT_OPTIONS.findIndex((o) => o.value === value))
+  );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+
+  const selectedIndex = Math.max(0, SORT_OPTIONS.findIndex((o) => o.value === value));
+  const selected = SORT_OPTIONS[selectedIndex];
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (e: MouseEvent | TouchEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("touchstart", onPointerDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("touchstart", onPointerDown);
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (open) {
+      setActiveIndex(selectedIndex);
+      listRef.current?.focus();
+    }
+  }, [open, selectedIndex]);
+
+  const choose = (index: number) => {
+    onChange(SORT_OPTIONS[index].value);
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+
+  const onListKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActiveIndex((i) => Math.min(i + 1, SORT_OPTIONS.length - 1));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActiveIndex((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setActiveIndex(SORT_OPTIONS.length - 1);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      choose(activeIndex);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
+    } else if (e.key === "Tab") {
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div ref={rootRef} className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Sort by"
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+        className="flex h-11 min-w-[190px] items-center justify-between gap-3 rounded-xl bg-white px-4 text-left text-base font-medium text-[#1e2a4a] shadow-sm outline-none transition focus-visible:ring-2 focus-visible:ring-[#5e5ce6]"
+      >
+        <span className="truncate">{selected.label}</span>
+        <svg
+          className={`h-4 w-4 shrink-0 text-[#1e2a4a] transition-transform ${open ? "rotate-180" : ""}`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+
+      {open && (
+        <ul
+          ref={listRef}
+          role="listbox"
+          aria-label="Sort by"
+          aria-activedescendant={`sort-option-${SORT_OPTIONS[activeIndex].value}`}
+          tabIndex={-1}
+          onKeyDown={onListKeyDown}
+          className="absolute right-0 z-30 mt-2 w-full min-w-[190px] rounded-xl border border-[#eceef3] bg-white p-1.5 shadow-lg outline-none"
+        >
+          {SORT_OPTIONS.map((opt, i) => {
+            const isSelected = opt.value === value;
+            const isActive = i === activeIndex;
+            return (
+              <li
+                key={opt.value}
+                id={`sort-option-${opt.value}`}
+                role="option"
+                aria-selected={isSelected}
+                onMouseEnter={() => setActiveIndex(i)}
+                onClick={() => choose(i)}
+                className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-base font-medium transition-colors ${
+                  isSelected
+                    ? "bg-[#4f46e5] text-white"
+                    : isActive
+                      ? "bg-[#f2f1fb] text-[#1e2a4a]"
+                      : "text-[#1e2a4a]"
+                } ${isActive && !isSelected ? "ring-1 ring-inset ring-[#c7d2fe]" : ""}`}
+              >
+                <span>{opt.label}</span>
+                {isSelected && (
+                  <svg
+                    className="h-4 w-4 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden
+                  >
+                    <path d="m5 13 4 4L19 7" />
+                  </svg>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 function ChevronRight({ className }: { className?: string }) {
@@ -279,8 +454,11 @@ function ListViewIcon({ className }: { className?: string }) {
 function QuestionCard({ q, listMode }: { q: QuestionSummary; listMode?: boolean }) {
   const id = String(q.id ?? "").trim();
   const text = (q.question_text_snippet || "").trim() || "—";
-  const source = (q.paper_title || "").trim() || "Source not linked";
-  const year = q.year != null ? String(q.year) : "—";
+  const resolvedSource = (q.paper_title || q.source_title || "").trim();
+  const source = resolvedSource || "Source unavailable";
+  const sourceHref = resolvedSource && q.paper_id ? `/papers/${encodeURIComponent(q.paper_id)}` : null;
+  const displayYear = q.display_year ?? q.year;
+  const year = displayYear != null ? String(displayYear) : "Year unavailable";
   const cat = (q as QuestionSummary & { category?: unknown }).category;
 
   const pad = listMode ? "p-4" : "p-5";
@@ -294,7 +472,13 @@ function QuestionCard({ q, listMode }: { q: QuestionSummary; listMode?: boolean 
           <div className="min-w-0 flex-1">
             <CategoryTagBadges category={cat} wrapClassName={tagWrap} />
             <p className="text-[15px] font-semibold leading-snug text-[#111827]">{text}</p>
-            <p className="mt-2 line-clamp-1 text-sm text-[#6b7280]">{source}</p>
+            {sourceHref ? (
+              <Link href={sourceHref} className="mt-2 line-clamp-1 block text-sm text-[#4f46e5] hover:underline">
+                {source}
+              </Link>
+            ) : (
+              <p className="mt-2 line-clamp-1 text-sm text-[#6b7280]">{source}</p>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-4 text-sm text-[#6b7280]">
             <span className="inline-flex items-center gap-1">
@@ -323,7 +507,13 @@ function QuestionCard({ q, listMode }: { q: QuestionSummary; listMode?: boolean 
           </div>
           <div className="mt-4 border-t border-[#f3f4f6] pt-3">
             <p className="text-xs text-[#6b7280]">Source / paper</p>
-            <p className="mt-1 line-clamp-2 text-sm font-medium text-[#111827]">{source}</p>
+            {sourceHref ? (
+              <Link href={sourceHref} className="mt-1 line-clamp-2 block text-sm font-medium text-[#4f46e5] hover:underline">
+                {source}
+              </Link>
+            ) : (
+              <p className="mt-1 line-clamp-2 text-sm font-medium text-[#111827]">{source}</p>
+            )}
           </div>
           {id ? (
             <Link
@@ -966,18 +1156,13 @@ export default function DatabaseExplorer() {
               <p className="text-xs text-[#9ca3af] max-sm:w-full">
                 Sort applies to the current page only.
               </p>
-              <label className="flex items-center gap-2 text-sm text-[#374151]">
-                <span className="sr-only">Sort by</span>
-                <select
-                  value={sortMode}
-                  onChange={(e) => setSortMode(e.target.value as SortMode)}
-                  className="rounded-lg border border-[#e5e7eb] bg-white px-3 py-2 text-sm text-[#111827] focus:border-[#5e5ce6] focus:outline-none focus:ring-1 focus:ring-[#5e5ce6]"
-                >
-                  <option value="relevance">Most relevant</option>
-                  <option value="newest">Newest first</option>
-                  <option value="oldest">Oldest first</option>
-                </select>
-              </label>
+              <SortSelect
+                value={sortMode}
+                onChange={(mode) => {
+                  setSortMode(mode);
+                  setPage(1);
+                }}
+              />
               <div
                 className="flex rounded-lg border border-[#e5e7eb] bg-white p-0.5"
                 role="group"
