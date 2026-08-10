@@ -2,11 +2,42 @@
 from fastapi import APIRouter, Query
 from fastapi.responses import PlainTextResponse, JSONResponse
 
-from ..airtable_client import fetch_all_records, papers_table, questions_table, table_kind_papers, table_kind_questions
+from ..airtable_client import (
+    fetch_all_records,
+    papers_table,
+    questions_table,
+    surveys_table,
+    table_kind_papers,
+    table_kind_questions,
+    table_kind_surveys,
+)
 from ..utils.caching import cache_get, cache_set
-from ..utils.normalize import normalize_question, normalize_paper
+from ..utils.normalize import (
+    normalize_question,
+    normalize_paper,
+    normalize_survey,
+    resolve_question_paper_and_survey,
+)
 from ..utils.csv_export import build_csv_string
 from ..utils.home_topic_filter import filter_question_records
+
+
+async def _load_papers_and_surveys_maps() -> tuple[dict, dict, dict]:
+    papers_raw = cache_get("papers:all")
+    if papers_raw is None:
+        papers_raw = await fetch_all_records(papers_table(), table_kind_papers())
+        cache_set("papers:all", papers_raw)
+    papers_norm = [normalize_paper(r) for r in papers_raw]
+    papers_by_id = {p["id"]: p for p in papers_norm}
+    papers_by_document_id = {str(p["document_id"]).strip(): p for p in papers_norm if p.get("document_id")}
+
+    surveys_raw = cache_get("surveys:all")
+    if surveys_raw is None:
+        surveys_raw = await fetch_all_records(surveys_table(), table_kind_surveys())
+        cache_set("surveys:all", surveys_raw)
+    surveys_by_id = {s["id"]: s for s in (normalize_survey(r) for r in surveys_raw)}
+
+    return papers_by_id, papers_by_document_id, surveys_by_id
 
 router = APIRouter(prefix="/api/export", tags=["export"])
 
@@ -26,13 +57,7 @@ async def export_questions_csv(
     response_scale: str | None = Query(None),
 ):
     """Download filtered questions as CSV. Query params match GET /api/questions."""
-    papers_raw = cache_get("papers:all")
-    if papers_raw is None:
-        papers_raw = await fetch_all_records(papers_table(), table_kind_papers())
-        cache_set("papers:all", papers_raw)
-    papers_norm = [normalize_paper(r) for r in papers_raw]
-    papers_by_id = {p["id"]: p for p in papers_norm}
-    papers_by_document_id = {str(p["document_id"]).strip(): p for p in papers_norm if p.get("document_id")}
+    papers_by_id, papers_by_document_id, surveys_by_id = await _load_papers_and_surveys_maps()
 
     raw = cache_get("questions:all")
     if raw is None:
@@ -40,16 +65,7 @@ async def export_questions_csv(
         cache_set("questions:all", raw)
     normalized = [normalize_question(r) for r in raw]
     for n in normalized:
-        pid = n.get("paper_id")
-        if isinstance(pid, list):
-            pid = pid[0] if pid else None
-        p = papers_by_id.get(pid) if pid else None
-        if not p and pid:
-            p = papers_by_document_id.get(str(pid).strip())
-        if p:
-            n.setdefault("year", p.get("year"))
-            n.setdefault("paper_title", p.get("title"))
-            n["paper_id"] = pid
+        resolve_question_paper_and_survey(n, papers_by_id, papers_by_document_id, surveys_by_id)
     filtered = filter_question_records(
         normalized,
         papers_by_id,
@@ -92,13 +108,7 @@ async def export_questions_json(
     response_scale: str | None = Query(None),
 ):
     """Download filtered questions as JSON. Query params match GET /api/questions."""
-    papers_raw = cache_get("papers:all")
-    if papers_raw is None:
-        papers_raw = await fetch_all_records(papers_table(), table_kind_papers())
-        cache_set("papers:all", papers_raw)
-    papers_norm = [normalize_paper(r) for r in papers_raw]
-    papers_by_id = {p["id"]: p for p in papers_norm}
-    papers_by_document_id = {str(p["document_id"]).strip(): p for p in papers_norm if p.get("document_id")}
+    papers_by_id, papers_by_document_id, surveys_by_id = await _load_papers_and_surveys_maps()
 
     raw = cache_get("questions:all")
     if raw is None:
@@ -106,16 +116,7 @@ async def export_questions_json(
         cache_set("questions:all", raw)
     normalized = [normalize_question(r) for r in raw]
     for n in normalized:
-        pid = n.get("paper_id")
-        if isinstance(pid, list):
-            pid = pid[0] if pid else None
-        p = papers_by_id.get(pid) if pid else None
-        if not p and pid:
-            p = papers_by_document_id.get(str(pid).strip())
-        if p:
-            n.setdefault("year", p.get("year"))
-            n.setdefault("paper_title", p.get("title"))
-            n["paper_id"] = pid
+        resolve_question_paper_and_survey(n, papers_by_id, papers_by_document_id, surveys_by_id)
     filtered = filter_question_records(
         normalized,
         papers_by_id,

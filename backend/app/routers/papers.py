@@ -84,16 +84,24 @@ async def get_paper(paper_id: str):
         return s == paper_id_lower or (doc_id_lower and s == doc_id_lower)
 
     survey_refs = []
+    paper_survey_ids: set[str] = set()
     for s in all_surveys:
         sn = normalize_survey(s)
         linked = sn.get("paper_id") or s.get("fields", {}).get("Paper") or s.get("fields", {}).get("Document ID")
         if _linked_to_this_paper(linked, sn.get("document_id")):
             survey_refs.append(SurveyRef(id=sn["id"], country=sn.get("country"), fieldwork_date=sn.get("fieldwork_date"), sample_size=sn.get("sample_size")))
+            paper_survey_ids.add(sn["id"])
+    # Most questions link to a Survey rather than directly to a Paper (see
+    # utils/normalize.py). A question belongs to this paper if it links to it
+    # directly, OR if it links to one of this paper's surveys.
     question_refs = []
     for q in all_questions:
         qn = normalize_question(q)
-        linked = qn.get("paper_id") or q.get("fields", {}).get("Paper") or q.get("fields", {}).get("Survey") or q.get("fields", {}).get("Document ID")
-        if _linked_to_this_paper(linked, qn.get("document_id")):
+        linked = qn.get("paper_id") or q.get("fields", {}).get("Paper") or q.get("fields", {}).get("Document ID")
+        qsid = qn.get("survey_id")
+        if isinstance(qsid, list):
+            qsid = qsid[0] if qsid else None
+        if _linked_to_this_paper(linked, qn.get("document_id")) or (qsid and qsid in paper_survey_ids):
             question_refs.append(QuestionRef(id=qn["id"], question_text_snippet=qn.get("question_text_snippet"), category=qn.get("category")))
     detail = {
         **norm,

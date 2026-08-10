@@ -526,7 +526,7 @@ export default function HomePage() {
               <p className="mt-1 text-sm text-[#4b5563]">Open access for all</p>
               <ul className="mt-4 space-y-2">
                 {[
-                  { label: "API Documentation", href: "/resources?tab=api" },
+                  { label: "Data Export Guide", href: "/resources?tab=export" },
                   { label: "Methodology Guide", href: "/docs" },
                   { label: "Data Standards", href: "/docs" },
                 ].map(({ label, href }) => (
@@ -571,9 +571,9 @@ export default function HomePage() {
               },
               {
                 icon: CodeIcon,
-                title: "Guides to API Access",
-                desc: "Comprehensive docs for programmatic access.",
-                href: "/resources?tab=api",
+                title: "Contributing to AI SHARE",
+                desc: "Guidelines for coding and adding new studies.",
+                href: "/docs",
                 hoverBg: "hover:bg-[#E9F6ED]",
                 hoverBorder: "hover:border-[#10B981]",
                 iconBg: "bg-[#10B981] group-hover:bg-[#0d9668]",

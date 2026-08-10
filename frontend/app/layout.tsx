@@ -80,7 +80,7 @@ function Footer() {
             <ul className="mt-2 space-y-1 text-sm text-[#4b5563]">
               <li><Link href="/about#faq-section" className="hover:text-[#5e5ce6]">FAQ</Link></li>
               <li><Link href="/about#contact-section" className="hover:text-[#5e5ce6]">Contact</Link></li>
-              <li><Link href="/resources?tab=api" className="hover:text-[#5e5ce6]">API Docs</Link></li>
+              <li><Link href="/resources?tab=export" className="hover:text-[#5e5ce6]">Data Export</Link></li>
             </ul>
           </div>
         </div>

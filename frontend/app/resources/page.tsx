@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
-const API_BASE = "http://localhost:8000";
-
-type TabId = "guides" | "api" | "export";
+type TabId = "guides" | "export";
 
 const ACTIVE_TAB =
   "flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-medium text-[#1f2937] shadow-sm";
@@ -61,28 +59,6 @@ function LightbulbIcon({ className }: { className?: string }) {
   );
 }
 
-const EXAMPLE_RESPONSE = `{
-  "questions": [
-    {
-      "id": "recXXX",
-      "question_text_snippet": "...",
-      "country": "United States",
-      "year": 2023,
-      "category": "Ethics",
-      "paper_id": "recYYY",
-      "paper_title": "Study title"
-    }
-  ],
-  "total": 9795,
-  "page": 1,
-  "page_size": 20
-}`;
-
-const FETCH_EXAMPLE = `// Fetch ethics-related questions (topic filter)
-fetch('${API_BASE}/api/questions?search=ethics&limit=10&page=1')
-  .then(response => response.json())
-  .then(data => console.log(data.questions));`;
-
 function GuideCard({
   badge,
   minutes,
@@ -115,46 +91,12 @@ function GuideCard({
   );
 }
 
-function CodeBlock({ children }: { children: string }) {
-  return (
-    <pre className="overflow-x-auto rounded-xl border border-[#e5e7eb] bg-[#f9fafb] p-4 text-left text-xs leading-relaxed text-[#374151] md:text-sm">
-      <code>{children}</code>
-    </pre>
-  );
-}
-
-function EndpointCard({
-  method,
-  path,
-  title,
-  children,
-}: {
-  method: string;
-  path: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="rounded-2xl border border-[#e5e7eb] bg-white p-6 shadow-sm transition-all duration-200 hover:border-[#5e5ce6] hover:shadow-md">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="rounded-md bg-[#5e5ce6] px-2 py-0.5 font-mono text-xs font-semibold text-white">{method}</span>
-        <code className="font-mono text-sm text-[#1f2937]">
-          {API_BASE}
-          {path}
-        </code>
-      </div>
-      <h3 className="mt-3 text-base font-semibold text-[#1f2937]">{title}</h3>
-      <div className="mt-3 text-sm text-[#4b5563]">{children}</div>
-    </div>
-  );
-}
-
 export default function ResourcesPage() {
   const [tab, setTab] = useState<TabId>("guides");
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("tab");
-    if (q === "api" || q === "export" || q === "guides") {
+    if (q === "export" || q === "guides") {
       setTab(q);
     }
   }, []);
@@ -185,10 +127,6 @@ export default function ResourcesPage() {
             <button type="button" onClick={() => setTabAndUrl("guides")} className={tab === "guides" ? ACTIVE_TAB : INACTIVE_TAB}>
               <BookIcon className="h-4 w-4" />
               Guides
-            </button>
-            <button type="button" onClick={() => setTabAndUrl("api")} className={tab === "api" ? ACTIVE_TAB : INACTIVE_TAB}>
-              <CodeBracketsIcon className="h-4 w-4" />
-              API
             </button>
             <button type="button" onClick={() => setTabAndUrl("export")} className={tab === "export" ? ACTIVE_TAB : INACTIVE_TAB}>
               <DownloadIcon className="h-4 w-4" />
@@ -259,99 +197,6 @@ export default function ResourcesPage() {
                   Contact
                 </Link>
               </div>
-            </div>
-          </div>
-        )}
-
-        {tab === "api" && (
-          <div className="mt-12 space-y-10">
-            <div className="text-center">
-              <h2 className="text-2xl font-bold text-[#1f2937]">API reference</h2>
-              <p className="mx-auto mt-2 max-w-2xl text-[#4b5563]">
-                Read-only JSON API for survey questions and research papers. In development, the base URL is{" "}
-                <code className="rounded bg-[#e5e7eb] px-1.5 py-0.5 font-mono text-sm">{API_BASE}</code>
-                . The same routes are available through the portal via Next.js rewrites at <code className="rounded bg-[#e5e7eb] px-1.5 py-0.5 font-mono text-sm">/api/*</code> when you use the web app (cookies apply if the portal gate is enabled).
-              </p>
-            </div>
-
-            <div className="space-y-6">
-              <EndpointCard method="GET" path="/api/questions" title="List survey questions (optional filters)">
-                <ul className="mt-2 list-inside list-disc space-y-1">
-                  <li>
-                    <code className="text-[#1f2937]">q</code> — keyword search in question text
-                  </li>
-                  <li>
-                    <code className="text-[#1f2937]">search</code> — topic filter: <code>ethics</code>, <code>privacy</code>, <code>bias</code>,{" "}
-                    <code>governance</code>, or <code>safety</code> (case-insensitive)
-                  </li>
-                  <li>
-                    <code className="text-[#1f2937]">country</code>, <code className="text-[#1f2937]">year_min</code>,{" "}
-                    <code className="text-[#1f2937]">year_max</code>, <code className="text-[#1f2937]">category</code>,{" "}
-                    <code className="text-[#1f2937]">source</code> — optional filters
-                  </li>
-                  <li>
-                    <code className="text-[#1f2937]">page</code> — page number (default: 1)
-                  </li>
-                  <li>
-                    <code className="text-[#1f2937]">page_size</code> — items per page (default: 20, max: 100)
-                  </li>
-                  <li>
-                    <code className="text-[#1f2937]">limit</code> — optional; when set, caps page size (1–100)
-                  </li>
-                </ul>
-                <p className="mt-3 font-medium text-[#1f2937]">Example response</p>
-                <CodeBlock>{EXAMPLE_RESPONSE}</CodeBlock>
-              </EndpointCard>
-
-              <EndpointCard method="GET" path="/api/questions/:id" title="Question detail (Airtable record id)">
-                <p>
-                  Returns full fields for one question, including <code className="rounded bg-[#f3f4f6] px-1">question_text</code>,{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">question_text_snippet</code>, <code className="rounded bg-[#f3f4f6] px-1">country</code>,{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">year</code>, <code className="rounded bg-[#f3f4f6] px-1">category</code>,{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">paper_id</code>, <code className="rounded bg-[#f3f4f6] px-1">paper_title</code>, plus{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">response_scale</code>, <code className="rounded bg-[#f3f4f6] px-1">paper_doi</code>,{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">percentages</code>, and related metadata when present.
-                </p>
-              </EndpointCard>
-
-              <EndpointCard method="GET" path="/api/papers" title="List research papers / studies">
-                <ul className="mt-2 list-inside list-disc space-y-1">
-                  <li>
-                    <code className="text-[#1f2937]">q</code> — keyword search (e.g. title)
-                  </li>
-                  <li>
-                    <code className="text-[#1f2937]">country</code>, <code className="text-[#1f2937]">year_min</code>,{" "}
-                    <code className="text-[#1f2937]">year_max</code>, <code className="text-[#1f2937]">source</code>
-                  </li>
-                  <li>
-                    <code className="text-[#1f2937]">page</code>, <code className="text-[#1f2937]">page_size</code> — pagination (defaults match questions)
-                  </li>
-                </ul>
-                <p className="mt-3">
-                  Each summary includes <code className="rounded bg-[#f3f4f6] px-1">id</code> (Airtable record id),{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">document_id</code>, <code className="rounded bg-[#f3f4f6] px-1">title</code>,{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">year</code>, <code className="rounded bg-[#f3f4f6] px-1">doi</code>,{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">authors</code>, <code className="rounded bg-[#f3f4f6] px-1">country</code>, and related fields when available.
-                </p>
-              </EndpointCard>
-
-              <EndpointCard method="GET" path="/api/papers/:id" title="Paper detail with linked surveys and questions">
-                <p>
-                  Returns the paper record plus <code className="rounded bg-[#f3f4f6] px-1">surveys</code> (id, country, fieldwork_date, sample_size) and{" "}
-                  <code className="rounded bg-[#f3f4f6] px-1">questions</code> (id, question_text_snippet, category) for that study.
-                </p>
-              </EndpointCard>
-
-              <EndpointCard method="GET" path="/health" title="Health check">
-                <p>
-                  Returns <code className="rounded bg-[#f3f4f6] px-1">{`{"status": "ok"}`}</code> when the API process is running.
-                </p>
-              </EndpointCard>
-            </div>
-
-            <div>
-              <h3 className="text-lg font-semibold text-[#1f2937]">Example</h3>
-              <CodeBlock>{FETCH_EXAMPLE}</CodeBlock>
             </div>
           </div>
         )}

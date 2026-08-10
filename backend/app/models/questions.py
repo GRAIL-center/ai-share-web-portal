@@ -16,9 +16,11 @@ class QuestionSummary(BaseModel):
 class QuestionDetail(BaseModel):
     id: str
     question_text: Optional[str] = None
+    question_text_snippet: Optional[str] = None
     response_scale: Optional[str] = None
     category: Optional[str] = None
     country: Optional[str] = None
+    year: Optional[int] = None
     fieldwork_date: Optional[str] = None
     sample_size: Optional[int] = None
     paper_id: Optional[str] = None

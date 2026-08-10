@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
 from typing import Any
 
 import asyncpg
@@ -24,35 +23,18 @@ from ..utils.airtable_extract import (
     extract_technology_strings,
     extract_topic_strings,
 )
-from ..utils.normalize import normalize_paper, normalize_question, normalize_survey
+from ..utils.normalize import (
+    normalize_paper,
+    normalize_question,
+    normalize_survey,
+    resolve_question_paper_and_survey,
+)
 
 logger = logging.getLogger(__name__)
 
 
 def _jsonb(obj: Any) -> str:
     return json.dumps(obj, default=str)
-
-
-def _year_from_value(value: Any) -> int | None:
-    if value is None:
-        return None
-    if isinstance(value, int):
-        return value if 1800 <= value <= 3000 else None
-    s = str(value).strip()
-    if not s:
-        return None
-    try:
-        if len(s) == 4 and s.isdigit():
-            y = int(s)
-            return y if 1800 <= y <= 3000 else None
-        return datetime.fromisoformat(s.replace("Z", "+00:00")).year
-    except ValueError:
-        for token in s.replace("/", "-").split("-"):
-            if len(token) == 4 and token.isdigit():
-                y = int(token)
-                if 1800 <= y <= 3000:
-                    return y
-    return None
 
 
 async def _lookup_id(conn: asyncpg.Connection, table: str, name: str) -> int:
@@ -89,29 +71,13 @@ async def sync_airtable_to_postgres(pool: asyncpg.Pool) -> dict[str, int]:
     questions_enriched: list[dict[str, Any]] = []
     for r in questions_raw:
         n = normalize_question(r)
-        pid = n.get("paper_id")
-        if isinstance(pid, list):
-            pid = pid[0] if pid else None
-        p = papers_by_id.get(pid) if pid else None
-        if not p and pid:
-            p = papers_by_document_id.get(str(pid).strip())
-        if p:
-            n.setdefault("year", p.get("year"))
-            n.setdefault("paper_title", p.get("title"))
-            n["paper_airtable_id"] = p["id"]
-        else:
-            n["paper_airtable_id"] = None
-        sid = n.get("survey_id")
-        if isinstance(sid, list):
-            sid = sid[0] if sid else None
-        if sid and sid in surveys_by_id:
-            sn = surveys_by_id[sid]
-            if n.get("sample_size") is None and sn.get("sample_size") is not None:
-                n["sample_size"] = sn.get("sample_size")
-            if n.get("year") is None and sn.get("fieldwork_date"):
-                n["year"] = _year_from_value(sn.get("fieldwork_date"))
-            if n.get("country") is None and sn.get("country"):
-                n["country"] = sn.get("country")
+        # Most questions link to a Survey rather than directly to a Paper;
+        # resolve through the survey chain (see utils/normalize.py) so paper
+        # linking and year/country/sample_size enrichment match the live API.
+        paper, _survey = resolve_question_paper_and_survey(
+            n, papers_by_id, papers_by_document_id, surveys_by_id
+        )
+        n["paper_airtable_id"] = paper["id"] if paper else None
         n["_raw"] = r
         questions_enriched.append(n)
 
@@ -227,7 +193,7 @@ async def sync_airtable_to_postgres(pool: asyncpg.Pool) -> dict[str, int]:
                 geography_id = geo_map.get(geo_list[0]) if geo_list else None
                 rg_list = extract_respondent_group_strings(fields)
                 respondent_group_id = resp_map.get(rg_list[0]) if rg_list else None
-                year = _year_from_value(s.get("fieldwork_date"))
+                year = s.get("year")
 
                 row = await conn.fetchrow(
                     """

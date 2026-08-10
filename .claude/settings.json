@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx tsc *)",
+      "Bash(PYTHONPATH=. ./.venv/Scripts/python.exe -m pytest tests -q)",
+      "Bash(curl -s \"http://127.0.0.1:8001/api/questions/rec08L8GWCdQx9PII\")",
+      "Bash(curl -s -o /dev/null -w \"page HTTP:%{http_code} TIME:%{time_total}s\\\\n\" \"http://localhost:3000/questions/rec08L8GWCdQx9PII\")",
+      "Bash(curl -s \"http://127.0.0.1:8001/api/papers/recSQueU5fr28Jzvh\")",
+      "Bash(curl -s \"http://localhost:3000/questions/rec08L8GWCdQx9PII\")",
+      "Bash(curl -s \"http://localhost:3000/questions/rec08L8GWCdQx9PII\" -o /tmp/qpage.html)",
+      "Read(//tmp/**)",
+      "Bash(curl -s -w '\\\\nHTTP:%{http_code} SIZE:%{size_download}\\\\n' http://localhost:3000/questions/rec08L8GWCdQx9PII -o 'C:\\\\Users\\\\riyas\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-riyas-ai-share-web-portal\\\\dbe10316-0a0a-4664-9189-94aaaf23133c\\\\scratchpad/qpage.html')",
+      "Bash(curl -s -w '\\\\nHTTP:%{http_code}\\\\n' http://localhost:3000/questions/rec08L8GWCdQx9PII -o 'C:\\\\Users\\\\riyas\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-riyas-ai-share-web-portal\\\\dbe10316-0a0a-4664-9189-94aaaf23133c\\\\scratchpad/qpage2.html')"
+    ]
+  }
+}

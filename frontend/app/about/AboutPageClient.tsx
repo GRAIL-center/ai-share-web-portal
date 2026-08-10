@@ -85,7 +85,7 @@ const FAQ_ITEMS: { q: string; a: string; linkResources?: boolean }[] = [
     a: "Please use the following citation: AI SHARE Database, Online Policy & AI Lab (OPAL), Purdue University, [Year]. Available at: https://aishare.org",
   },
   {
-    q: "Is there an API available?",
+    q: "Can I export the data?",
     a: "",
     linkResources: true,
   },
@@ -129,11 +129,11 @@ function FaqAccordion() {
                 <p className="text-sm leading-relaxed text-[#4b5563]">
                   {item.linkResources ? (
                     <>
-                      Yes! We provide a REST API for programmatic access to the database. Visit our{" "}
-                      <Link href="/resources?tab=api" className="font-medium text-[#5e5ce6] hover:underline">
+                      Yes! Filtered questions can be downloaded as CSV or JSON from the Database page. Visit our{" "}
+                      <Link href="/resources?tab=export" className="font-medium text-[#5e5ce6] hover:underline">
                         Resources page
                       </Link>{" "}
-                      for complete API documentation.
+                      for export details.
                     </>
                   ) : (
                     item.a

@@ -107,6 +107,8 @@ def _category_as_string(category: object) -> str:
         return ""
     if isinstance(category, (int, float, bool)):
         return str(category)
+    if isinstance(category, list):
+        return " ".join(str(x) for x in category if x is not None)
     return ""
 
 
@@ -114,7 +116,11 @@ def topic_haystack(norm: dict) -> str:
     snip = norm.get("question_text_snippet") or norm.get("question_text") or ""
     title = norm.get("paper_title") or ""
     cat = _category_as_string(norm.get("category"))
-    return f"{snip} {title} {cat}".lower()
+    topics = norm.get("topics")
+    topics_s = ""
+    if isinstance(topics, list):
+        topics_s = " ".join(str(t) for t in topics if t is not None)
+    return f"{snip} {title} {cat} {topics_s}".lower()
 
 
 def question_matches_home_topic(topic: str, norm: dict) -> bool:
