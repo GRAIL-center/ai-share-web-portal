@@ -9,6 +9,7 @@ class QuestionSummary(BaseModel):
     country: Optional[str] = None
     year: Optional[int] = None
     category: Optional[str] = None
+    topics: Optional[list[str]] = None
     paper_id: Optional[str] = None
     paper_title: Optional[str] = None
 
@@ -19,6 +20,7 @@ class QuestionDetail(BaseModel):
     question_text_snippet: Optional[str] = None
     response_scale: Optional[str] = None
     category: Optional[str] = None
+    topics: Optional[list[str]] = None
     country: Optional[str] = None
     year: Optional[int] = None
     fieldwork_date: Optional[str] = None

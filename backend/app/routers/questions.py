@@ -266,17 +266,32 @@ async def get_question(question_id: str):
     cached = cache_get(cache_key)
     if cached:
         return QuestionDetail(**cached)
-    record = await fetch_record_by_id(questions_table(), question_id)
-    if not record:
-        # Prefer cache lookup when bulk is warm
-        by_id = cache_get(QUESTIONS_BY_ID_CACHE_KEY)
-        if by_id and question_id in by_id:
-            detail = by_id[question_id]
-            cache_set(cache_key, detail)
-            return QuestionDetail(
-                **{k: v for k, v in detail.items() if k in QuestionDetail.model_fields}
-            )
-        raise HTTPException(status_code=404, detail="Question not found")
+
+    # Fast path: already fully resolved in the topic-index by-id map (built
+    # from the warm bulk cache) — no Airtable round-trip needed.
+    by_id = cache_get(QUESTIONS_BY_ID_CACHE_KEY)
+    if by_id and question_id in by_id:
+        detail = by_id[question_id]
+        cache_set(cache_key, detail)
+        return QuestionDetail(
+            **{k: v for k, v in detail.items() if k in QuestionDetail.model_fields}
+        )
+
+    # Next-fastest: record is in the warm bulk cache but the by-id index
+    # hasn't been built yet (e.g. right after startup).
+    questions_raw = cache_get("questions:all")
+    record = (
+        next((r for r in questions_raw if r.get("id") == question_id), None)
+        if questions_raw
+        else None
+    )
+
+    # Last resort: not synced locally yet (e.g. brand-new Airtable record) —
+    # only now do we pay for a live Airtable lookup.
+    if record is None:
+        record = await fetch_record_by_id(questions_table(), question_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="Question not found")
     norm = normalize_question(record)
 
     papers_raw = cache_get("papers:all")

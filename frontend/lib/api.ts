@@ -91,7 +91,7 @@ export type PaperSummary = {
 export type PaperDetail = PaperSummary & {
   authors?: string | null;
   surveys: { id: string; country?: string; fieldwork_date?: string; sample_size?: number }[];
-  questions: { id: string; question_text_snippet?: string; category?: string }[];
+  questions: { id: string; question_text_snippet?: string; category?: string; topics?: string[] | null }[];
 };
 
 export type QuestionSummary = {
@@ -104,6 +104,7 @@ export type QuestionSummary = {
   paper_year?: number | null;
   display_year?: number | null;
   category?: string | null;
+  topics?: string[] | null;
   paper_id?: string | null;
   paper_title?: string | null;
   source_title?: string | null;
@@ -118,6 +119,7 @@ export type QuestionDetail = {
   question_text_snippet?: string | null;
   response_scale?: string | null;
   category?: string | null;
+  topics?: string[] | null;
   country?: string | null;
   year?: number | null;
   fieldwork_date?: string | null;
@@ -583,12 +585,11 @@ function exportQuestionsUrl(ext: "csv" | "json", params: QueryParams): string {
     if (v !== undefined && v !== "") qs.set(k, String(v));
   });
   const query = qs.toString();
-  const rel = `/api/export/questions.${ext}${query ? `?${query}` : ""}`;
-  if (typeof window !== "undefined") {
-    return rel;
-  }
-  const base = (process.env.BACKEND_URL || "http://localhost:8000").replace(/\/+$/, "");
-  return `${base}${rel}`;
+  // Only ever rendered as a link href in the browser (DatabaseExplorer is a
+  // Client Component) — always relative so SSR and hydration markup match;
+  // branching on `typeof window` here caused a hydration mismatch warning
+  // since Client Components are still rendered server-side on first paint.
+  return `/api/export/questions.${ext}${query ? `?${query}` : ""}`;
 }
 
 /** Export URL for CSV download (same filters as questions list). Browser uses same-origin `/api/...`. */

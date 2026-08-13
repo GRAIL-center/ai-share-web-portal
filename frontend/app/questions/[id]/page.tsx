@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { fetchPaper, fetchQuestion, type QuestionDetail } from "@/lib/api";
-import { categoryAsString, categoryToTags } from "@/lib/topicMapping";
+import { questionHomeTopics } from "@/lib/topicMapping";
+import { formatCountryDisplay } from "@/lib/countryNames";
 
 /** paper_doi in this base is sometimes already a full URL, sometimes a bare DOI. */
 function resolveExternalLink(raw: string): string {
@@ -96,8 +97,7 @@ export default async function QuestionDetailPage({
     .filter((q) => q.id !== id)
     .slice(0, 4);
 
-  const tags = categoryToTags(question.category);
-  const rawCategory = categoryAsString(question.category).trim();
+  const tags = questionHomeTopics(question.topics);
   const paperTitle = paper?.title || question.paper_title || null;
   const sourceLink = question.paper_doi ? resolveExternalLink(question.paper_doi) : null;
 
@@ -112,22 +112,16 @@ export default async function QuestionDetailPage({
       </Link>
 
       <article className="mt-6 rounded-2xl border border-[#e5e7eb] bg-white p-6 shadow-sm sm:p-8">
-        {(tags.length > 0 || rawCategory) && (
+        {tags.length > 0 && (
           <div className="mb-4 flex flex-wrap gap-2">
-            {tags.length > 0
-              ? tags.map((tag, i) => (
-                  <span
-                    key={`${tag}-${i}`}
-                    className="rounded-full bg-[#e0e7ff] px-3 py-1 text-xs font-medium text-[#4f46e5]"
-                  >
-                    {tag}
-                  </span>
-                ))
-              : (
-                  <span className="rounded-full bg-[#f3f4f6] px-3 py-1 text-xs text-[#6b7280]">
-                    {rawCategory}
-                  </span>
-                )}
+            {tags.map((tag) => (
+              <span
+                key={tag}
+                className="rounded-full bg-[#e0e7ff] px-3 py-1 text-xs font-medium text-[#4f46e5]"
+              >
+                {tag}
+              </span>
+            ))}
           </div>
         )}
 
@@ -170,7 +164,7 @@ export default async function QuestionDetailPage({
           <div className="rounded-xl border border-[#e5e7eb] bg-[#fafafa] p-5">
             <h2 className="text-sm font-semibold text-[#111827]">Study details</h2>
             <div className="mt-4 space-y-4">
-              <InfoRow icon={<GlobeIcon />} label="Country" value={question.country || "Not available"} />
+              <InfoRow icon={<GlobeIcon />} label="Country" value={formatCountryDisplay(question.country) || "Not available"} />
               <InfoRow
                 icon={<UsersIcon />}
                 label="Sample size"
@@ -223,21 +217,33 @@ export default async function QuestionDetailPage({
         <section className="mt-8">
           <h2 className="text-lg font-semibold text-[#111827]">More questions from this study</h2>
           <ul className="mt-4 grid list-none grid-cols-1 gap-4 sm:grid-cols-2">
-            {relatedQuestions.map((rq) => (
-              <li key={rq.id}>
-                <Link
-                  href={`/questions/${rq.id}`}
-                  className="block rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                >
-                  <p className="line-clamp-3 text-sm font-medium leading-snug text-[#111827]">
-                    {rq.question_text_snippet || rq.id}
-                  </p>
-                  {rq.category && (
-                    <p className="mt-2 truncate text-xs text-[#6b7280]">{rq.category}</p>
-                  )}
-                </Link>
-              </li>
-            ))}
+            {relatedQuestions.map((rq) => {
+              const rqTags = questionHomeTopics(rq.topics);
+              return (
+                <li key={rq.id}>
+                  <Link
+                    href={`/questions/${rq.id}`}
+                    className="block rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                  >
+                    {rqTags.length > 0 && (
+                      <div className="mb-2 flex flex-wrap gap-1.5">
+                        {rqTags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded-full bg-[#e0e7ff] px-2 py-0.5 text-[11px] font-medium text-[#4f46e5]"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <p className="line-clamp-3 text-sm font-medium leading-snug text-[#111827]">
+                      {rq.question_text_snippet || rq.id}
+                    </p>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

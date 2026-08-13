@@ -17,8 +17,34 @@ from ..models.papers import PaperSummary, PaperDetail, PaperListResponse, Survey
 from ..utils.caching import cache_get, cache_set
 from ..utils.normalize import normalize_paper, normalize_survey, normalize_question
 from ..utils.filters import paper_matches
+from ..utils.topic_index import QUESTIONS_BY_ID_CACHE_KEY
 
 router = APIRouter(prefix="/api/papers", tags=["papers"])
+
+
+def _backfill_paper_country(normalized: list[dict], surveys_raw: list[dict] | None) -> None:
+    """Papers carry no Country field of their own — pull it from a linked survey.
+
+    Mutates `normalized` in place, filling `country` only where missing.
+    """
+    if not surveys_raw:
+        return
+    country_by_paper_id: dict[str, str] = {}
+    for s in surveys_raw:
+        sn = normalize_survey(s)
+        pid = sn.get("paper_id")
+        if isinstance(pid, list):
+            pid = pid[0] if pid else None
+        c = sn.get("country")
+        if pid and c and str(pid) not in country_by_paper_id:
+            country_by_paper_id[str(pid)] = c
+    for n in normalized:
+        if not n.get("country"):
+            c = country_by_paper_id.get(n.get("id")) or country_by_paper_id.get(
+                str(n.get("document_id") or "")
+            )
+            if c:
+                n["country"] = c
 
 
 @router.get("", response_model=PaperListResponse)
@@ -37,6 +63,12 @@ async def list_papers(
         raw = await fetch_all_records(papers_table(), table_kind_papers())
         cache_set(cache_key, raw)
     normalized = [normalize_paper(r) for r in raw]
+    if country:
+        surveys_raw = cache_get("surveys:all")
+        if surveys_raw is None:
+            surveys_raw = await fetch_all_records(surveys_table(), table_kind_surveys())
+            cache_set("surveys:all", surveys_raw)
+        _backfill_paper_country(normalized, surveys_raw)
     filtered = [n for n in normalized if paper_matches(n, q, country, year_min, year_max, source)]
     total = len(filtered)
     start = (page - 1) * page_size
@@ -55,9 +87,20 @@ async def get_paper(paper_id: str):
     cached = cache_get(cache_key)
     if cached:
         return PaperDetail(**cached)
-    record = await fetch_record_by_id(papers_table(), paper_id)
-    if not record:
-        raise HTTPException(status_code=404, detail="Paper not found")
+
+    # Fast path: record is already in the warm bulk cache — no Airtable round-trip.
+    papers_raw = cache_get("papers:all")
+    record = (
+        next((r for r in papers_raw if r.get("id") == paper_id), None)
+        if papers_raw
+        else None
+    )
+
+    # Last resort: not synced locally yet (e.g. brand-new Airtable record).
+    if record is None:
+        record = await fetch_record_by_id(papers_table(), paper_id)
+        if not record:
+            raise HTTPException(status_code=404, detail="Paper not found")
     norm = normalize_paper(record)
     # Load related surveys and questions (by linked record or shared document id)
     all_surveys = cache_get("surveys:all")
@@ -94,15 +137,31 @@ async def get_paper(paper_id: str):
     # Most questions link to a Survey rather than directly to a Paper (see
     # utils/normalize.py). A question belongs to this paper if it links to it
     # directly, OR if it links to one of this paper's surveys.
+    #
+    # Prefer the already-normalized+resolved question map built for the topic
+    # index over re-normalizing all raw records here — re-running
+    # normalize_question() on 10k+ records per paper-detail request was the
+    # dominant cost of this endpoint (~1s+). Falls back to raw normalization
+    # only if that cache isn't populated yet (e.g. just after startup).
+    questions_by_id = cache_get(QUESTIONS_BY_ID_CACHE_KEY)
     question_refs = []
-    for q in all_questions:
-        qn = normalize_question(q)
-        linked = qn.get("paper_id") or q.get("fields", {}).get("Paper") or q.get("fields", {}).get("Document ID")
-        qsid = qn.get("survey_id")
-        if isinstance(qsid, list):
-            qsid = qsid[0] if qsid else None
-        if _linked_to_this_paper(linked, qn.get("document_id")) or (qsid and qsid in paper_survey_ids):
-            question_refs.append(QuestionRef(id=qn["id"], question_text_snippet=qn.get("question_text_snippet"), category=qn.get("category")))
+    if questions_by_id:
+        for qn in questions_by_id.values():
+            linked = qn.get("paper_id")
+            qsid = qn.get("survey_id")
+            if isinstance(qsid, list):
+                qsid = qsid[0] if qsid else None
+            if _linked_to_this_paper(linked, qn.get("document_id")) or (qsid and qsid in paper_survey_ids):
+                question_refs.append(QuestionRef(id=qn["id"], question_text_snippet=qn.get("question_text_snippet"), category=qn.get("category"), topics=qn.get("topics")))
+    else:
+        for q in all_questions:
+            qn = normalize_question(q)
+            linked = qn.get("paper_id") or q.get("fields", {}).get("Paper") or q.get("fields", {}).get("Document ID")
+            qsid = qn.get("survey_id")
+            if isinstance(qsid, list):
+                qsid = qsid[0] if qsid else None
+            if _linked_to_this_paper(linked, qn.get("document_id")) or (qsid and qsid in paper_survey_ids):
+                question_refs.append(QuestionRef(id=qn["id"], question_text_snippet=qn.get("question_text_snippet"), category=qn.get("category"), topics=qn.get("topics")))
     detail = {
         **norm,
         "surveys": survey_refs,

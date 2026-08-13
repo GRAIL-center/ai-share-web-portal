@@ -14,9 +14,8 @@ import {
   type QuestionSummary,
 } from "@/lib/api";
 import {
-  categoryAsString,
-  categoryToTags,
   homeTopicToCategoryParam,
+  questionHomeTopics,
   type HomeTopic,
 } from "@/lib/topicMapping";
 
@@ -42,7 +41,6 @@ function ChevronRight({ className }: { className?: string }) {
 type CardData = {
   id: string;
   tags: string[];
-  rawCategory: string;
   question: string;
   source: string;
   year: string;
@@ -99,25 +97,17 @@ function mapQuestionToCard(question: QuestionSummary): CardData | null {
   const id = String(question.id ?? "").trim();
   if (!id) return null;
 
-  const cat = (question as QuestionSummary & { category?: unknown }).category;
-  const tags = categoryToTags(cat);
-  const rawCategory = categoryAsString(cat).trim();
+  const tags = questionHomeTopics(question.topics);
   const year = question.display_year ?? question.year ?? null;
   const source = question.paper_title || question.source_title || "Source unavailable";
 
   return {
     id,
     tags,
-    rawCategory,
     question: question.question_text_snippet || "",
     source,
     year: year != null ? String(year) : "Year unavailable",
   };
-}
-
-function truncateCategoryLabel(raw: string, maxLen: number): string {
-  if (!raw) return "";
-  return raw.length > maxLen ? `${raw.slice(0, maxLen)}…` : raw;
 }
 
 function cardsFromRows(rows: QuestionSummary[]): CardData[] {
@@ -444,22 +434,16 @@ export default function ExploreQuestionsByTopic() {
                   href={`/questions/${encodeURIComponent(card.id)}`}
                   className="group flex h-full flex-col rounded-2xl border border-[#e5e7eb] bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                 >
-                  {(card.tags.length > 0 || card.rawCategory) && (
+                  {card.tags.length > 0 && (
                     <div className="mb-3 flex flex-wrap gap-2">
-                      {card.tags.length > 0
-                        ? card.tags.map((tag, ti) => (
-                            <span
-                              key={`${tag}-${ti}`}
-                              className="rounded-full bg-[#e0e7ff] px-2.5 py-1 text-xs font-medium text-[#4f46e5]"
-                            >
-                              {tag}
-                            </span>
-                          ))
-                        : (
-                            <span className="rounded-full bg-[#f3f4f6] px-2.5 py-1 text-xs text-[#6b7280]">
-                              {truncateCategoryLabel(card.rawCategory, 30)}
-                            </span>
-                          )}
+                      {card.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full bg-[#e0e7ff] px-2.5 py-1 text-xs font-medium text-[#4f46e5]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
                     </div>
                   )}
                   <p className="mb-4 line-clamp-4 flex-1 text-[15px] leading-snug font-semibold text-[#111827]">

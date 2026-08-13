@@ -27,6 +27,7 @@ class QuestionRef(BaseModel):
     id: str
     question_text_snippet: Optional[str] = None
     category: Optional[str] = None
+    topics: Optional[list[str]] = None
 
 
 class PaperDetail(BaseModel):

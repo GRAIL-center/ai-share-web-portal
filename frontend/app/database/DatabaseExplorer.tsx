@@ -22,10 +22,9 @@ import {
   type QuestionSummary,
 } from "@/lib/api";
 import {
-  categoryAsString,
-  categoryToTags,
   homeTopicToSearchParam,
   isHomeTopic,
+  questionHomeTopics,
   type HomeTopic,
 } from "@/lib/topicMapping";
 
@@ -36,36 +35,87 @@ const FETCH_RETRY_DELAY_MS = 2_000;
 
 const SIDEBAR_TOPICS: HomeTopic[] = ["Ethics", "Privacy", "Bias", "Governance", "Safety"];
 
-const TECHNOLOGY_OPTIONS = [
-  "General AI",
-  "Machine Learning",
-  "ChatGPT",
-  "Generative AI",
-  "GPT",
-  "Large Language Models",
-  "Facial Recognition",
-  "AI Surveillance",
-] as const;
+type FilterOption = { value: string; label: string };
 
-const GEOGRAPHY_OPTIONS = [
-  "United States",
-  "United Kingdom",
-  "Germany",
-  "European Union",
-  "China",
-  "India",
-  "Global",
-  "Asia",
-] as const;
+/**
+ * Values are the exact strings AI SHARE coders use in Airtable's "Question Topic 1"
+ * (broad AI type) and "Question Topic 2" (specific technology/application) columns,
+ * sorted by how common they are in the dataset. Labels are shortened for display —
+ * matching is substring-based server-side, so the full value must be sent as-is.
+ */
+const TECHNOLOGY_OPTIONS: FilterOption[] = [
+  { value: '"Narrow" AI, or Domain Artificial Intelligence', label: "Narrow AI (domain-specific)" },
+  { value: "General AI (i.e., AI without mentioning anything)", label: "General AI" },
+  { value: "Automation or robots without specific mentions of AI technology", label: "Automation / Robots" },
+  { value: "Autonomous vehicles and self-driving cars", label: "Autonomous Vehicles" },
+  { value: "Chatbots", label: "Chatbots" },
+  { value: "Medical AI", label: "Medical AI" },
+  { value: "Large Language Models (LLMs)", label: "Large Language Models (LLMs)" },
+  { value: "Recommendation systems, ad targeting, or user-tailored algorithmic suggestions", label: "Recommendation Systems" },
+  { value: "Virtual personal assistants (e.g., Siri, Alexa)", label: "Virtual Assistants" },
+  { value: "Workplace or business", label: "Workplace / Business" },
+  { value: "Art, writing, or other types of creative work", label: "Creative AI (Art/Writing)" },
+  { value: "Image and facial recognition", label: "Facial Recognition" },
+  { value: "Voice recognition", label: "Voice Recognition" },
+  { value: "Machine learning", label: "Machine Learning" },
+  { value: "Companionship", label: "Companionship" },
+  { value: "Language translation", label: "Language Translation" },
+  { value: '"Strong" AI, or high-level machine intelligence', label: "Strong AI / AGI" },
+  { value: "Autonomous drones or weapons in military", label: "Military Drones / Weapons" },
+  {
+    value:
+      "Government welfare, hiring, housing, financial, insurance, or AI-assisted decision-making in relation to government",
+    label: "Government Decision-Making",
+  },
+  { value: "Search engines", label: "Search Engines" },
+  { value: "Game Playing AI", label: "Game-Playing AI" },
+];
 
-const RESPONSE_TYPE_OPTIONS = [
-  "5-point Likert Scale",
-  "7-point Likert Scale",
-  "4-point Scale",
-  "Binary (Yes/No)",
-  "Multiple Choice",
-  "Open-ended",
-] as const;
+/**
+ * Airtable's "Respondent Country" column stores 2-letter ISO codes (e.g. "US", "DE"),
+ * not full names — values below are the codes actually present, sorted by frequency;
+ * labels are the display names.
+ */
+const GEOGRAPHY_OPTIONS: FilterOption[] = [
+  { value: "US", label: "United States" },
+  { value: "CN", label: "China" },
+  { value: "DE", label: "Germany" },
+  { value: "KR", label: "South Korea" },
+  { value: "JP", label: "Japan" },
+  { value: "CH", label: "Switzerland" },
+  { value: "TW", label: "Taiwan" },
+  { value: "GB", label: "United Kingdom" },
+  { value: "ES", label: "Spain" },
+  { value: "RO", label: "Romania" },
+  { value: "NL", label: "Netherlands" },
+  { value: "IT", label: "Italy" },
+  { value: "CA", label: "Canada" },
+  { value: "IN", label: "India" },
+  { value: "AU", label: "Australia" },
+  { value: "TR", label: "Turkey" },
+  { value: "SA", label: "Saudi Arabia" },
+  { value: "SG", label: "Singapore" },
+  { value: "SE", label: "Sweden" },
+  { value: "FI", label: "Finland" },
+  { value: "FR", label: "France" },
+  { value: "PL", label: "Poland" },
+];
+
+/**
+ * Airtable's "Response Type" column (the actual scale-type field; matches
+ * backend/app/utils/normalize.py QUESTION_FIELD_MAP["response_scale"]).
+ */
+const RESPONSE_TYPE_OPTIONS: FilterOption[] = [
+  { value: "Likert scale", label: "Likert Scale" },
+  { value: "Multiple choice", label: "Multiple Choice" },
+  { value: "Binary choice", label: "Binary (Yes/No)" },
+  { value: "Open-ended", label: "Open-ended" },
+  { value: "Semantic differential scale", label: "Semantic Differential Scale" },
+  { value: "Feeling thermometer scale", label: "Feeling Thermometer Scale" },
+  { value: "Rank order scale", label: "Rank Order Scale" },
+  { value: "Constant sum", label: "Constant Sum" },
+  { value: "Other", label: "Other" },
+];
 
 const FILTER_CHECKBOX_INITIAL = 6;
 
@@ -123,45 +173,27 @@ function joinPipeSelection(values: Set<string>): string {
     .join("|");
 }
 
-function truncateRawCategory(raw: string, maxLen: number): string {
-  const t = raw.trim();
-  if (!t) return "";
-  return t.length > maxLen ? `${t.slice(0, maxLen)}…` : t;
-}
-
 function CategoryTagBadges({
-  category,
+  topics,
   wrapClassName,
 }: {
-  category: unknown;
+  topics: unknown;
   wrapClassName: string;
 }) {
-  const tags = categoryToTags(category);
-  const raw = categoryAsString(category).trim();
-  const fallback = truncateRawCategory(raw, 30);
+  const tags = questionHomeTopics(topics);
+  if (tags.length === 0) return null;
   const pillIndigo =
     "rounded-full bg-[#e0e7ff] px-2.5 py-1 text-xs font-medium text-[#4f46e5]";
-  const pillGrey = "rounded-full bg-[#f3f4f6] px-2.5 py-1 text-xs text-[#6b7280]";
 
-  if (tags.length > 0) {
-    return (
-      <div className={`flex flex-wrap gap-2 ${wrapClassName}`}>
-        {tags.map((tag, ti) => (
-          <span key={`${tag}-${ti}`} className={pillIndigo}>
-            {tag}
-          </span>
-        ))}
-      </div>
-    );
-  }
-  if (fallback) {
-    return (
-      <div className={`flex flex-wrap gap-2 ${wrapClassName}`}>
-        <span className={pillGrey}>{fallback}</span>
-      </div>
-    );
-  }
-  return null;
+  return (
+    <div className={`flex flex-wrap gap-2 ${wrapClassName}`}>
+      {tags.map((tag) => (
+        <span key={tag} className={pillIndigo}>
+          {tag}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 function parseYearField(s: string): number | undefined {
@@ -281,7 +313,7 @@ function QuestionCard({ q, listMode }: { q: QuestionSummary; listMode?: boolean 
   const text = (q.question_text_snippet || "").trim() || "—";
   const source = (q.paper_title || "").trim() || "Source not linked";
   const year = q.year != null ? String(q.year) : "—";
-  const cat = (q as QuestionSummary & { category?: unknown }).category;
+  const topics = q.topics;
 
   const pad = listMode ? "p-4" : "p-5";
   const rounded = listMode ? "rounded-xl" : "rounded-2xl";
@@ -292,7 +324,7 @@ function QuestionCard({ q, listMode }: { q: QuestionSummary; listMode?: boolean 
       {listMode ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 flex-1">
-            <CategoryTagBadges category={cat} wrapClassName={tagWrap} />
+            <CategoryTagBadges topics={topics} wrapClassName={tagWrap} />
             <p className="text-[15px] font-semibold leading-snug text-[#111827]">{text}</p>
             <p className="mt-2 line-clamp-1 text-sm text-[#6b7280]">{source}</p>
           </div>
@@ -313,7 +345,7 @@ function QuestionCard({ q, listMode }: { q: QuestionSummary; listMode?: boolean 
         </div>
       ) : (
         <>
-          <CategoryTagBadges category={cat} wrapClassName={tagWrap} />
+          <CategoryTagBadges topics={topics} wrapClassName={tagWrap} />
           <p className="text-[15px] font-semibold leading-snug text-[#111827]">{text}</p>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-[#6b7280]">
             <span className="inline-flex items-center gap-1">
@@ -480,7 +512,7 @@ function FilterCheckboxesWithMore({
   onToggle,
   initialVisible = FILTER_CHECKBOX_INITIAL,
 }: {
-  options: readonly string[];
+  options: readonly FilterOption[];
   selected: Set<string>;
   onToggle: (value: string) => void;
   initialVisible?: number;
@@ -493,14 +525,14 @@ function FilterCheckboxesWithMore({
   return (
     <>
       {visibleOpts.map((opt) => (
-        <label key={opt} className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]">
+        <label key={opt.value} className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]">
           <input
             type="checkbox"
-            checked={selected.has(opt)}
-            onChange={() => onToggle(opt)}
+            checked={selected.has(opt.value)}
+            onChange={() => onToggle(opt.value)}
             className="mt-0.5 rounded border-[#d1d5db] text-[#4f46e5] focus:ring-[#4f46e5]"
           />
-          <span className="leading-snug">{opt}</span>
+          <span className="leading-snug">{opt.label}</span>
         </label>
       ))}
       {!expanded && hiddenCount > 0 ? (
@@ -827,48 +859,44 @@ export default function DatabaseExplorer() {
                   </button>
                 ) : null}
               </div>
-              <p className="mb-4 text-xs text-[#6b7280]">
-                Multi-select options are combined with OR and sent to the API (pipe-separated). Topic uses the{" "}
-                <code className="rounded bg-[#e5e7eb] px-1">search</code> param; technologies use{" "}
-                <code className="rounded bg-[#e5e7eb] px-1">category</code>; geography uses{" "}
-                <code className="rounded bg-[#e5e7eb] px-1">country</code>; response types use{" "}
-                <code className="rounded bg-[#e5e7eb] px-1">response_scale</code>.
-              </p>
-
-              <CollapsibleFilterSection title="Topic">
-                <div className="space-y-2">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]">
-                    <input
-                      type="radio"
-                      name="db-topic"
-                      checked={topicFromUrl == null}
-                      onChange={() => setTopicInUrl(null)}
-                      className="border-[#d1d5db] text-[#4f46e5] focus:ring-[#4f46e5]"
-                    />
-                    <span>All Topics</span>
-                  </label>
-                  {SIDEBAR_TOPICS.map((t) => (
-                    <label key={t} className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]">
+              {mainTab === "questions" ? (
+                <CollapsibleFilterSection title="Topic">
+                  <div className="space-y-2">
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]">
                       <input
                         type="radio"
                         name="db-topic"
-                        checked={topicFromUrl === t}
-                        onChange={() => setTopicInUrl(t)}
+                        checked={topicFromUrl == null}
+                        onChange={() => setTopicInUrl(null)}
                         className="border-[#d1d5db] text-[#4f46e5] focus:ring-[#4f46e5]"
                       />
-                      <span>{t}</span>
+                      <span>All Topics</span>
                     </label>
-                  ))}
-                </div>
-              </CollapsibleFilterSection>
+                    {SIDEBAR_TOPICS.map((t) => (
+                      <label key={t} className="flex cursor-pointer items-center gap-2 text-sm text-[#374151]">
+                        <input
+                          type="radio"
+                          name="db-topic"
+                          checked={topicFromUrl === t}
+                          onChange={() => setTopicInUrl(t)}
+                          className="border-[#d1d5db] text-[#4f46e5] focus:ring-[#4f46e5]"
+                        />
+                        <span>{t}</span>
+                      </label>
+                    ))}
+                  </div>
+                </CollapsibleFilterSection>
+              ) : null}
 
-              <CollapsibleFilterSection title="Technologies">
-                <FilterCheckboxesWithMore
-                  options={TECHNOLOGY_OPTIONS}
-                  selected={selectedTechnologies}
-                  onToggle={toggleTechnology}
-                />
-              </CollapsibleFilterSection>
+              {mainTab === "questions" ? (
+                <CollapsibleFilterSection title="Technologies">
+                  <FilterCheckboxesWithMore
+                    options={TECHNOLOGY_OPTIONS}
+                    selected={selectedTechnologies}
+                    onToggle={toggleTechnology}
+                  />
+                </CollapsibleFilterSection>
+              ) : null}
 
               <CollapsibleFilterSection title="Geography">
                 <FilterCheckboxesWithMore
@@ -879,8 +907,8 @@ export default function DatabaseExplorer() {
               </CollapsibleFilterSection>
 
               <CollapsibleFilterSection title="Year range">
-                <div className="flex gap-2">
-                  <label className="flex flex-1 flex-col text-xs font-medium text-[#374151]">
+                <div className="flex flex-col gap-2">
+                  <label className="flex flex-col text-xs font-medium text-[#374151]">
                     From
                     <input
                       type="number"
@@ -891,7 +919,7 @@ export default function DatabaseExplorer() {
                       className="mt-1 rounded-lg border border-[#e5e7eb] px-2 py-1.5 text-sm text-[#111827]"
                     />
                   </label>
-                  <label className="flex flex-1 flex-col text-xs font-medium text-[#374151]">
+                  <label className="flex flex-col text-xs font-medium text-[#374151]">
                     To
                     <input
                       type="number"
@@ -905,14 +933,16 @@ export default function DatabaseExplorer() {
                 </div>
               </CollapsibleFilterSection>
 
-              <CollapsibleFilterSection title="Response types">
-                <FilterCheckboxesWithMore
-                  options={RESPONSE_TYPE_OPTIONS}
-                  selected={selectedResponseTypes}
-                  onToggle={toggleResponseType}
-                  initialVisible={RESPONSE_TYPE_OPTIONS.length}
-                />
-              </CollapsibleFilterSection>
+              {mainTab === "questions" ? (
+                <CollapsibleFilterSection title="Response types">
+                  <FilterCheckboxesWithMore
+                    options={RESPONSE_TYPE_OPTIONS}
+                    selected={selectedResponseTypes}
+                    onToggle={toggleResponseType}
+                    initialVisible={RESPONSE_TYPE_OPTIONS.length}
+                  />
+                </CollapsibleFilterSection>
+              ) : null}
             </div>
           </aside>
         ) : null}

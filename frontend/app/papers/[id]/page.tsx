@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchPaper } from "@/lib/api";
+import { formatCountryDisplay } from "@/lib/countryNames";
 
 export default async function PaperDetailPage({
   params,
@@ -59,10 +60,10 @@ export default async function PaperDetailPage({
               <dd>{paper.source_organization}</dd>
             </>
           )}
-          {paper.country && (
+          {formatCountryDisplay(paper.country) && (
             <>
               <dt className="text-stone-500">Country</dt>
-              <dd>{paper.country}</dd>
+              <dd>{formatCountryDisplay(paper.country)}</dd>
             </>
           )}
         </dl>
@@ -73,7 +74,7 @@ export default async function PaperDetailPage({
             <ul className="mt-2 space-y-1 text-sm">
               {paper.surveys.map((s) => (
                 <li key={s.id} className="flex gap-2 text-stone-600">
-                  <span>{s.country || "—"}</span>
+                  <span>{formatCountryDisplay(s.country) || "—"}</span>
                   <span>{s.fieldwork_date || ""}</span>
                   {s.sample_size != null && <span>n={s.sample_size}</span>}
                 </li>

@@ -105,29 +105,31 @@ export function categoryAsString(
   return "";
 }
 
-const CATEGORY_TO_TOPIC: Record<string, HomeTopic | null> = {
-  '"Narrow" AI, or Domain Artificial Intelligence': "Ethics",
-  "Automation or robots without specific mentions of AI technology": "Governance",
-  "General AI (i.e., AI without mentioning anything)": "Ethics",
-  '"Strong" AI, or high-level machine intelligence': "Safety",
-  "Machine learning": "Bias",
-  "Other": null,
-};
+const HOME_TOPIC_ORDER: HomeTopic[] = ["Ethics", "Privacy", "Bias", "Governance", "Safety"];
 
-export function categoryToTags(category: unknown): string[] {
-  const s = categoryAsString(category).trim();
-  if (!s) return [];
+/**
+ * Real ethics/privacy/bias/governance/safety tag(s) for a question, matched
+ * against its Airtable "Question Topic 2/3" values (the `topics` array from
+ * the API — see backend/app/utils/normalize.py extract_topic_strings) using
+ * the same aliases as HOME_TOPIC_CATEGORY_ALIASES. This intentionally does
+ * NOT fall back to the raw "Question Topic 1" AI-type category (e.g. `"Narrow"
+ * AI, or Domain Artificial Intelligence`) — that field describes what kind of
+ * AI the question is about, not an ethics/governance theme, so a question
+ * with no home-topic match returns [] and should render no tag.
+ */
+export function questionHomeTopics(topics: unknown): HomeTopic[] {
+  const list = Array.isArray(topics)
+    ? topics.filter((t): t is string => typeof t === "string" && t.trim() !== "")
+    : [];
+  if (list.length === 0) return [];
+  const haystacks = list.map((t) => t.toLowerCase());
 
-  return s
-    .split(",")
-    .map((raw) => {
-      const trimmed = raw.trim();
-      if (trimmed in CATEGORY_TO_TOPIC) {
-        return CATEGORY_TO_TOPIC[trimmed];
-      }
-      return trimmed;
+  return HOME_TOPIC_ORDER.filter((topic) =>
+    HOME_TOPIC_CATEGORY_ALIASES[topic].some((alias) => {
+      const a = alias.toLowerCase();
+      return haystacks.some((h) => h.includes(a) || a.includes(h));
     })
-    .filter((t): t is string => t !== null && t !== "");
+  );
 }
 
 function topicHaystack(question: QuestionSummary): string {
