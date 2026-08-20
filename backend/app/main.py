@@ -183,7 +183,12 @@ app = FastAPI(
 app.add_middleware(PortalGateMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "https://frontend-nu-steel-79.vercel.app",
+    ],
+    allow_origin_regex=r"https://frontend-.*-riya-926s-projects\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

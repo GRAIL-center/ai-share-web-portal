@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: ai-share-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: AIRTABLE_TOKEN
+        sync: false
+      - key: AIRTABLE_BASE_ID
+        sync: false
+      - key: AIRTABLE_TABLE_PAPERS
+        value: Paper-level Information
+      - key: AIRTABLE_TABLE_SURVEYS
+        value: Survey-level Information
+      - key: AIRTABLE_TABLE_QUESTIONS
+        value: Question-level Information
