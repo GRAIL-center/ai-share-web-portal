@@ -165,6 +165,7 @@ def normalize_paper(record: dict[str, Any]) -> dict[str, Any]:
     fields = record.get("fields", {})
     out = _get_field(fields, PAPER_FIELD_MAP)
     out["id"] = rid
+    out["country"] = _coerce_str(out.get("country"))
     # Ensure we have at least document_id or id for display
     if not out.get("document_id") and rid:
         out.setdefault("document_id", rid)
@@ -177,6 +178,7 @@ def normalize_survey(record: dict[str, Any]) -> dict[str, Any]:
     fields = record.get("fields", {})
     out = _get_field(fields, SURVEY_FIELD_MAP)
     out["id"] = rid
+    out["country"] = _coerce_str(out.get("country"))
     if _is_na_like(out.get("fieldwork_date")):
         out.pop("fieldwork_date", None)
     # Year: try the most specific real column first; coders often mark unknown
@@ -189,8 +191,9 @@ def normalize_survey(record: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _coerce_category_str(val: Any) -> str | None:
-    """API `category` is a string; Airtable may return a multi-select list."""
+def _coerce_str(val: Any) -> str | None:
+    """Several API fields (category, country, ...) are strings, but Airtable
+    may return a multi-select as a list — join those into one string."""
     if val is None or val == "":
         return None
     if isinstance(val, str):
@@ -229,7 +232,8 @@ def normalize_question(record: dict[str, Any]) -> dict[str, Any]:
     manual_topic = _get_manual_topic_labels().get(rid)
     if manual_topic and manual_topic not in out["topics"]:
         out["topics"].append(manual_topic)
-    out["category"] = _coerce_category_str(category_raw)
+    out["category"] = _coerce_str(category_raw)
+    out["country"] = _coerce_str(out.get("country"))
     return out
 
 
