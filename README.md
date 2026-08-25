@@ -166,6 +166,10 @@ Set `PORTAL_PASSWORD` in both backend and frontend, and `NEXT_PUBLIC_PORTAL_GATE
 | `backend/README.md` | Backend setup, env vars, tests |
 | `frontend/README.md` | Frontend setup and pages |
 
-## License and org
+## License and data rights
+
+The project-owned source code and original documentation in this repository are licensed under the [Apache License 2.0](LICENSE).
+
+This license does **not** grant rights to indexed survey instruments or question wording, cited papers or reports, third-party source files or datasets, or other externally sourced content. Those materials remain subject to the rights and terms of their respective owners. Their availability through the portal or an export does not by itself authorize reuse.
 
 This repo lives under the **GRAIL** organization ([GRAIL-center/ai-share-web-portal](https://github.com/GRAIL-center/ai-share-web-portal)). AI SHARE is a research project; the portal is read-only and does not write to Airtable.
