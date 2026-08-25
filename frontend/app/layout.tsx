@@ -84,11 +84,30 @@ function Footer() {
             </ul>
           </div>
         </div>
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e7eb] pt-8 text-sm text-[#6b7280]">
-          <span>© 2026 AI SHARE. All rights reserved.</span>
-          <div className="flex gap-4">
-            <Link href="/privacy" className="hover:text-[#374151]">Privacy</Link>
-            <Link href="/terms" className="hover:text-[#374151]">Terms</Link>
+        <div className="mt-8 border-t border-[#e5e7eb] pt-8 text-sm text-[#6b7280]">
+          <p>
+            Portal code and original documentation are licensed under the{" "}
+            <a
+              href="https://github.com/GRAIL-center/ai-share-web-portal/blob/main/LICENSE"
+              className="underline decoration-[#9ca3af] underline-offset-2 hover:text-[#374151]"
+            >
+              Apache License 2.0
+            </a>
+            ; indexed survey content, source files, and third-party materials retain their own terms.{" "}
+            <a
+              href="https://github.com/GRAIL-center/ai-share-web-portal"
+              className="underline decoration-[#9ca3af] underline-offset-2 hover:text-[#374151]"
+            >
+              View repository
+            </a>
+            .
+          </p>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+            <span>© 2026 AI SHARE.</span>
+            <div className="flex gap-4">
+              <Link href="/privacy" className="hover:text-[#374151]">Privacy</Link>
+              <Link href="/terms" className="hover:text-[#374151]">Terms</Link>
+            </div>
           </div>
         </div>
       </div>
