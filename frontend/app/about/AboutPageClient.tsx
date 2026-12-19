@@ -103,21 +103,25 @@ function FaqAccordion() {
     <div className="mx-auto max-w-3xl space-y-3">
       {FAQ_ITEMS.map((item, i) => {
         const open = openIndex === i;
+        const buttonId = `faq-button-${i}`;
+        const panelId = `faq-panel-${i}`;
         return (
           <div
             key={item.q}
             className="overflow-hidden rounded-2xl border border-[#e5e7eb] bg-white shadow-sm"
           >
             <button
+              id={buttonId}
               type="button"
               onClick={() => toggle(i)}
-              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-[#fafafa]"
+              className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition hover:bg-[#fafafa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#4f46e5]"
               aria-expanded={open}
+              aria-controls={panelId}
             >
               <span className="font-semibold text-[#111827]">{item.q}</span>
               <span
-                className={`shrink-0 text-[#6b7280] transition-transform duration-200 ${open ? "rotate-180" : ""}`}
-                aria-hidden
+                className={`shrink-0 text-[#4b5563] transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+                aria-hidden="true"
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                   <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
@@ -125,12 +129,17 @@ function FaqAccordion() {
               </span>
             </button>
             {open ? (
-              <div className="border-t border-[#f3f4f6] px-5 pb-5 pt-3">
+              <div
+                id={panelId}
+                role="region"
+                aria-labelledby={buttonId}
+                className="border-t border-[#f3f4f6] px-5 pb-5 pt-3"
+              >
                 <p className="text-sm leading-relaxed text-[#4b5563]">
                   {item.linkResources ? (
                     <>
                       Yes! Filtered questions can be downloaded as CSV or JSON from the Database page. Visit our{" "}
-                      <Link href="/resources?tab=export" className="font-medium text-[#5e5ce6] hover:underline">
+                      <Link href="/resources?tab=export" className="font-medium text-[#4338ca] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]">
                         Resources page
                       </Link>{" "}
                       for export details.
@@ -166,7 +175,7 @@ export default function AboutPageClient() {
       <section className="mx-auto max-w-6xl px-4 py-14 sm:py-16">
         <div className="grid gap-6 md:grid-cols-3">
           <div className="flex flex-col items-center rounded-2xl border border-[#e5e7eb] bg-white p-8 text-center shadow-sm">
-            <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#e9e8fd] text-[#5e5ce6]">
+            <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#e9e8fd] text-[#3730a3]">
               <TargetIcon className="h-7 w-7" />
             </span>
             <h2 className="mt-5 text-lg font-bold text-[#111827]">Our Mission</h2>
@@ -176,7 +185,7 @@ export default function AboutPageClient() {
             </p>
           </div>
           <div className="flex flex-col items-center rounded-2xl border border-[#e5e7eb] bg-white p-8 text-center shadow-sm">
-            <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#d1fae5] text-[#10b981]">
+            <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#d1fae5] text-[#047857]">
               <PeopleIcon className="h-7 w-7" />
             </span>
             <h2 className="mt-5 text-lg font-bold text-[#111827]">Our Vision</h2>
@@ -186,7 +195,7 @@ export default function AboutPageClient() {
             </p>
           </div>
           <div className="flex flex-col items-center rounded-2xl border border-[#e5e7eb] bg-white p-8 text-center shadow-sm">
-            <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#fef3c7] text-[#f59e0b]">
+            <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-[#fef3c7] text-[#b45309]">
               <RibbonIcon className="h-7 w-7" />
             </span>
             <h2 className="mt-5 text-lg font-bold text-[#111827]">Our Values</h2>
@@ -246,11 +255,11 @@ export default function AboutPageClient() {
           ].map((s) => (
             <div
               key={s.title}
-              className="rounded-2xl border border-[#c7d2fe]/40 bg-[#e9e8fd]/60 px-6 py-8 text-center"
+              className="rounded-2xl border border-[#c7d2fe] bg-[#e9e8fd]/60 px-6 py-8 text-center"
             >
-              <p className="text-3xl font-bold text-[#5e5ce6] sm:text-4xl">{s.n}</p>
+              <p className="text-3xl font-bold text-[#4338ca] sm:text-4xl">{s.n}</p>
               <p className="mt-2 font-semibold text-[#111827]">{s.title}</p>
-              <p className="mt-1 text-sm text-[#6b7280]">{s.sub}</p>
+              <p className="mt-1 text-sm text-[#4b5563]">{s.sub}</p>
             </div>
           ))}
         </div>
@@ -261,7 +270,7 @@ export default function AboutPageClient() {
           <button
             type="button"
             onClick={scrollToContact}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#5e5ce6] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4f4dd4]"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#4f46e5] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4338ca] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
           >
             <MailIcon className="h-5 w-5" />
             Get in Touch
@@ -272,7 +281,7 @@ export default function AboutPageClient() {
       {/* FAQ */}
       <section id="faq-section" className="scroll-mt-24 border-t border-[#e5e7eb] bg-white px-4 py-14 sm:py-16">
         <div className="mx-auto mb-10 flex flex-col items-center text-center">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#e9e8fd] text-[#5e5ce6]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#e9e8fd] text-[#3730a3]">
             <QuestionCircleIcon className="h-6 w-6" />
           </span>
           <h2 className="mt-4 text-2xl font-bold text-[#111827] sm:text-3xl">Frequently Asked Questions</h2>

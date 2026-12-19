@@ -119,16 +119,16 @@ function LoginForm() {
           type="button"
           onClick={handleGoogle}
           disabled={googleLoading}
-          className="flex w-full items-center justify-center gap-2 rounded-full border border-[#e5e7eb] bg-white py-2.5 text-sm font-medium text-[#374151] transition hover:bg-[#f9fafb] disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-full border border-[#6b7280] bg-white py-2.5 text-sm font-medium text-[#374151] transition hover:bg-[#f9fafb] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
         >
           <GoogleIcon />
           {googleLoading ? "Redirecting…" : "Continue with Google"}
         </button>
 
         <div className="my-5 flex items-center gap-3">
-          <div className="h-px flex-1 bg-[#e5e7eb]" />
-          <span className="text-xs font-medium uppercase tracking-wide text-[#9ca3af]">or</span>
-          <div className="h-px flex-1 bg-[#e5e7eb]" />
+          <div className="h-px flex-1 bg-[#d1d5db]" />
+          <span className="text-xs font-medium uppercase tracking-wide text-[#4b5563]">or</span>
+          <div className="h-px flex-1 bg-[#d1d5db]" />
         </div>
 
         <form onSubmit={handleEmailSubmit} className="space-y-3">
@@ -156,19 +156,19 @@ function LoginForm() {
             />
           </label>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          {notice && <p className="text-sm text-green-700">{notice}</p>}
+          {error && <p role="alert" className="text-sm text-[#b91c1c]">{error}</p>}
+          {notice && <p role="status" aria-live="polite" className="text-sm text-[#047857]">{notice}</p>}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-full bg-[#5e5ce6] py-2.5 text-sm font-medium text-white transition hover:bg-[#4f4dd4] disabled:opacity-60"
+            className="w-full rounded-full bg-[#4f46e5] py-2.5 text-sm font-medium text-white transition hover:bg-[#4338ca] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
           >
             {loading ? "Please wait…" : mode === "signin" ? "Sign in" : "Sign up"}
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-[#6b7280]">
+        <p className="mt-6 text-center text-sm text-[#4b5563]">
           {mode === "signin" ? "Don't have an account?" : "Already have an account?"}{" "}
           <button
             type="button"
@@ -177,15 +177,15 @@ function LoginForm() {
               setError(null);
               setNotice(null);
             }}
-            className="font-medium text-[#5e5ce6] hover:underline"
+            className="font-medium text-[#4338ca] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]"
           >
             {mode === "signin" ? "Sign up" : "Sign in"}
           </button>
         </p>
       </div>
 
-      <p className="mt-4 text-center text-xs text-[#9ca3af]">
-        <Link href="/" className="hover:text-[#6b7280]">
+      <p className="mt-4 text-center text-xs text-[#4b5563]">
+        <Link href="/" className="hover:text-[#1f2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]">
           ← Back to AI SHARE
         </Link>
       </p>

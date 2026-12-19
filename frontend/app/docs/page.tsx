@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Documentation — AI SHARE",
+  title: "Documentation | AI SHARE",
   description:
-    "Metadata schema, citation and survey codebook exports, coding procedures, and data rights.",
+    "Metadata schema, scenario comparison matrix, citation and survey codebook exports, coding procedures, and data rights.",
 };
 
 export default function DocsPage() {
@@ -82,12 +82,52 @@ export default function DocsPage() {
               Open Citation &amp; Codebook Studio
             </Link>
             <Link
+              href="/scenarios"
+              className="inline-flex items-center justify-center rounded-full border border-[#4f46e5] bg-white px-4 py-2 text-sm font-semibold text-[#4338ca] transition-colors hover:bg-[#f5f5ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
+            >
+              Open Scenario Matrix
+            </Link>
+            <Link
               href="/resources?tab=export"
               className="inline-flex items-center justify-center rounded-full border border-[#4f46e5] bg-white px-4 py-2 text-sm font-semibold text-[#4338ca] transition-colors hover:bg-[#f5f5ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
             >
               View Export Workflow
             </Link>
           </div>
+        </section>
+
+        <section
+          aria-labelledby="docs-scenario-matrix"
+          className="rounded-2xl border border-[#d1d5db] bg-white p-5"
+        >
+          <h2
+            id="docs-scenario-matrix"
+            className="text-lg font-bold text-[#1f2937]"
+          >
+            Scenario Comparison Matrix &amp; Classroom Case-Packet Export
+          </h2>
+          <p className="mt-2 text-sm leading-relaxed text-[#374151]">
+            Instructors, students, and researchers can select between 2 and 6 AI
+            SHARE scenarios on{" "}
+            <Link
+              href="/scenarios"
+              className="font-semibold text-[#4338ca] underline underline-offset-2 hover:text-[#3730a3]"
+            >
+              /scenarios
+            </Link>{" "}
+            or the{" "}
+            <Link
+              href="/resources?tab=scenarios"
+              className="font-semibold text-[#4338ca] underline underline-offset-2 hover:text-[#3730a3]"
+            >
+              Resources Scenario Matrix tab
+            </Link>{" "}
+            to compare governance dimensions, affected stakeholders, risk
+            factors, and survey constructs side by side. Exports generate a
+            self-contained GitHub-Flavored Markdown discussion guide (with
+            APA 7th and BibTeX citations) and an RFC 4180 CSV matrix with
+            spreadsheet formula-injection protection.
+          </p>
         </section>
 
         <section aria-labelledby="docs-schema" className="space-y-3">

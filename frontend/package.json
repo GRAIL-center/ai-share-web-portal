@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "a11y": "node scripts/check-a11y.mjs",
     "test": "node --test --experimental-strip-types --disable-warning=ExperimentalWarning tests/*.test.ts"
   },
   "dependencies": {

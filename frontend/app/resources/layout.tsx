@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Resources, Citations & Codebook Studio — AI SHARE",
+  title: "Resources, Scenario Matrix & Citation Studio | AI SHARE",
   description:
-    "Guides, BibTeX/RIS/APA 7th academic citation exports, and Markdown survey codebook generation for AI SHARE.",
+    "Guides, interactive scenario comparison matrices, classroom case-packet exports, BibTeX/RIS/APA 7th citations, and Markdown survey codebooks for AI SHARE.",
 };
 
 export default function ResourcesLayout({

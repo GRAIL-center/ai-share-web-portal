@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import CitationCodebookStudio from "./CitationCodebookStudio";
+import ScenarioMatrixStudio from "./ScenarioMatrixStudio";
 
-type TabId = "guides" | "citations" | "export";
+type TabId = "guides" | "scenarios" | "citations" | "export";
 
 const RESOURCE_TABS: Array<{ id: TabId; label: string }> = [
   { id: "guides", label: "Guides" },
+  { id: "scenarios", label: "Scenario Matrix" },
   { id: "citations", label: "Citations & Codebook" },
   { id: "export", label: "Export" },
 ];
@@ -62,6 +64,17 @@ function DocumentIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+    </svg>
+  );
+}
+
+function GridIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <rect x="14" y="14" width="7" height="7" rx="1" />
     </svg>
   );
 }
@@ -127,7 +140,7 @@ export default function ResourcesPage() {
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("tab");
-    if (q === "export" || q === "guides" || q === "citations") {
+    if (q === "export" || q === "guides" || q === "citations" || q === "scenarios") {
       setTab(q);
     }
   }, []);
@@ -170,7 +183,7 @@ export default function ResourcesPage() {
             Resources &amp; Documentation
           </h1>
           <p className="mx-auto mt-3 max-w-2xl text-[#4b5563]">
-            Guides, academic citation exports (BibTeX, RIS, APA 7th), and Markdown survey codebooks for AI SHARE research
+            Guides, scenario comparison matrices, academic citation exports (BibTeX, RIS, APA 7th), and Markdown survey codebooks for AI SHARE research
           </p>
         </header>
 
@@ -200,6 +213,8 @@ export default function ResourcesPage() {
                 >
                   {item.id === "guides" ? (
                     <BookIcon className="h-4 w-4 shrink-0" />
+                  ) : item.id === "scenarios" ? (
+                    <GridIcon className="h-4 w-4 shrink-0" />
                   ) : item.id === "citations" ? (
                     <QuoteIcon className="h-4 w-4 shrink-0" />
                   ) : (
@@ -230,6 +245,14 @@ export default function ResourcesPage() {
                 <GuideCard
                   badge="Interactive Tool"
                   minutes="Instant"
+                  title="Scenario & Stakeholder Comparison Matrix"
+                  description="Compare 2 to 6 AI SHARE scenarios side by side across governance dimensions, affected stakeholders, and survey constructs, then export a Markdown classroom case-packet or CSV matrix."
+                  ctaLabel="Open Scenario Matrix"
+                  onAction={() => setTabAndUrl("scenarios")}
+                />
+                <GuideCard
+                  badge="Interactive Tool"
+                  minutes="Instant"
                   title="Citation & Survey Codebook Studio"
                   description="Convert live AI SHARE records or downloaded CSV/JSON exports into BibTeX, RIS, APA 7th references, and pre-analysis plan Markdown codebooks."
                   ctaLabel="Open Studio"
@@ -244,16 +267,9 @@ export default function ResourcesPage() {
                 />
                 <GuideCard
                   badge="Guide"
-                  minutes="15 min"
-                  title="Best Practices for Survey Design"
-                  description="Evidence-based guidance for creating effective AI surveys."
-                  href="/docs"
-                />
-                <GuideCard
-                  badge="Guide"
                   minutes="8 min"
                   title="Understanding Response Types & Schema"
-                  description="A comprehensive overview of AI SHARE metadata levels, response formats, and attribution standards."
+                  description="Overview of AI SHARE metadata levels, response formats, coding procedures, and attribution standards."
                   href="/docs"
                 />
               </div>
@@ -283,6 +299,17 @@ export default function ResourcesPage() {
                 </Link>
               </div>
             </div>
+          </div>
+        )}
+
+        {tab === "scenarios" && (
+          <div
+            id="resources-panel-scenarios"
+            role="tabpanel"
+            aria-labelledby="resources-tab-scenarios"
+            className="mt-10"
+          >
+            <ScenarioMatrixStudio />
           </div>
         )}
 

@@ -90,7 +90,7 @@ const FEATURE_ICON_BG = "#e9e8fd";
 
 function SearchIcon({ className }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
+    <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
     </svg>
   );
@@ -321,13 +321,17 @@ export default function HomePage() {
           )}
 
           <form action="/database" method="get" className="mt-8">
+            <label htmlFor="hero-search" className="sr-only">
+              Search questions, studies, or topics
+            </label>
             <div className="relative mt-2">
-              <SearchIcon className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#6b7280]" />
+              <SearchIcon className="pointer-events-none absolute left-5 top-1/2 h-5 w-5 -translate-y-1/2 text-[#4b5563]" />
               <input
+                id="hero-search"
                 type="search"
                 name="q"
                 placeholder="Search questions, studies, or topics..."
-                className="w-full rounded-full border border-[#e5e7eb] bg-[#f3f4f6] py-5 pl-14 pr-6 text-lg text-[#1f2937] placeholder:text-[#6b7280] focus:border-[#5e5ce6] focus:outline-none focus:ring-2 focus:ring-[#5e5ce6]/20"
+                className="w-full rounded-full border border-[#6b7280] bg-[#f3f4f6] py-5 pl-14 pr-6 text-lg text-[#1f2937] placeholder:text-[#4b5563] focus:border-[#4f46e5] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]"
               />
             </div>
           </form>
@@ -340,7 +344,7 @@ export default function HomePage() {
           <h2 className="text-center text-[2.7rem] font-bold leading-tight text-[#1F2937]">
             Why Use AI SHARE
           </h2>
-          <p className="mx-auto mt-3 max-w-2xl text-center text-[1.05rem] font-normal text-[#6B7280]">
+          <p className="mx-auto mt-3 max-w-2xl text-center text-[1.05rem] font-normal text-[#4b5563]">
             A comprehensive platform designed for researchers, policymakers, and anyone interested in AI survey data.
           </p>
           <div className="mt-12 grid gap-7 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -418,7 +422,7 @@ export default function HomePage() {
                 </span>
                 <div className="min-w-0 flex-1 text-left">
                   <h3 className="text-[1.05rem] font-semibold text-[#111827]">{title}</h3>
-                  <p className="mt-2 text-[14px] leading-snug text-[#6B7280] line-clamp-3">{desc}</p>
+                  <p className="mt-2 text-[14px] leading-snug text-[#4b5563] line-clamp-3">{desc}</p>
                 </div>
               </div>
             ))}
@@ -512,39 +516,40 @@ export default function HomePage() {
                 href="https://www.grail-lab.org/"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#5e5ce6] px-5 py-2.5 font-medium text-white shadow-sm transition-all duration-200 hover:bg-[#4f4dd4] hover:shadow-md"
+                className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#4f46e5] px-5 py-2.5 font-medium text-white shadow-sm transition-all duration-200 hover:bg-[#4338ca] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
               >
                 Visit GRAIL Website
-                <span aria-hidden>↗</span>
+                <span aria-hidden="true">↗</span>
               </a>
             </div>
-            <div className="rounded-2xl border border-[#e5e7eb] bg-[#e9e8fd] p-6">
+            <div className="rounded-2xl border border-[#c7d2fe] bg-[#e9e8fd] p-6">
               <div className="flex items-center gap-2">
-                <BookIcon className="h-6 w-6 text-[#5e5ce6]" />
+                <BookIcon className="h-6 w-6 text-[#3730a3]" />
                 <h3 className="font-semibold text-[#1f2937]">Research Resources</h3>
               </div>
-              <p className="mt-1 text-sm text-[#4b5563]">Open access for all</p>
+              <p className="mt-1 text-sm text-[#374151]">Open access for all</p>
               <ul className="mt-4 space-y-2">
                 {[
+                  { label: "Scenario Comparison Matrix", href: "/scenarios" },
                   { label: "Data Export Guide", href: "/resources?tab=export" },
                   { label: "Methodology Guide", href: "/docs" },
                   { label: "Data Standards", href: "/docs" },
                 ].map(({ label, href }) => (
                   <li key={label}>
-                    <Link href={href} className="flex items-center justify-between rounded-xl bg-white/80 px-3 py-2 text-sm font-medium text-[#374151] transition-colors hover:bg-white">
+                    <Link href={href} className="flex items-center justify-between rounded-xl bg-white/90 px-3 py-2 text-sm font-medium text-[#1f2937] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5]">
                       {label}
-                      <span aria-hidden>↗</span>
+                      <span aria-hidden="true">↗</span>
                     </Link>
                   </li>
                 ))}
               </ul>
-              <p className="mt-6 text-center text-sm text-[#4b5563]">
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#5e5ce6]/20 text-xs font-semibold text-[#5e5ce6]">1</span>
-                <span className="mx-1 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#5e5ce6]/20 text-xs font-semibold text-[#5e5ce6]">2</span>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#5e5ce6]/20 text-xs font-semibold text-[#5e5ce6]">3</span>
-                <span className="ml-2 font-medium">20+ contributors</span>
+              <p className="mt-6 text-center text-sm text-[#374151]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#4f46e5]/15 text-xs font-semibold text-[#3730a3]">1</span>
+                <span className="mx-1 inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#4f46e5]/15 text-xs font-semibold text-[#3730a3]">2</span>
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#4f46e5]/15 text-xs font-semibold text-[#3730a3]">3</span>
+                <span className="ml-2 font-medium text-[#1f2937]">20+ contributors</span>
                 <br />
-                <span className="text-[#6b7280]">Building together</span>
+                <span className="text-[#4b5563]">Building together</span>
               </p>
             </div>
           </div>
@@ -610,10 +615,10 @@ export default function HomePage() {
       {/* Help button */}
       <a
         href="/docs"
-        className="fixed bottom-6 right-6 flex h-12 w-12 items-center justify-center rounded-full bg-[#1f2937] text-white shadow-lg transition-all duration-200 hover:scale-105 hover:bg-[#374151] hover:shadow-xl"
-        aria-label="Help"
+        className="fixed bottom-6 right-6 flex h-12 w-12 items-center justify-center rounded-full bg-[#1f2937] text-white shadow-lg transition-all duration-200 hover:scale-105 hover:bg-[#374151] hover:shadow-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4f46e5] focus-visible:ring-offset-2"
+        aria-label="Help and documentation"
       >
-        <span className="text-lg font-semibold">?</span>
+        <span className="text-lg font-semibold" aria-hidden="true">?</span>
       </a>
     </div>
   );
